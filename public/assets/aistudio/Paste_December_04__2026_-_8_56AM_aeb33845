@@ -1,0 +1,1463 @@
+MARUTHAM — ULTIMATE MASTER BUILD AND ACTIVATION PROMPT
+
+Complete Real-World Agriculture Platform | India | Supabase | AI | Farmer Registration | Admin Monitoring
+
+You are acting as a senior software architect, full-stack developer, AI engineer, database engineer, agricultural technology specialist, security engineer and UI/UX designer.
+
+Your mission is to upgrade my EXISTING MARUTHAM application into a fully working, production-oriented agriculture platform that real Indian farmers can use.
+
+This is not a request to create a design prototype.
+
+I want the actual application, backend, database, authentication, datasets, APIs, admin dashboard, farmer dashboard and all features to work together.
+
+MOST IMPORTANT: DO NOT CREATE A NEW PROJECT. DO NOT REPLACE MY EXISTING PROJECT WITH A TEMPLATE.
+
+First inspect the complete existing project and its database. Preserve existing working features, improve incomplete features and connect all modules to the existing architecture.
+
+1. EXISTING TECHNOLOGY STACK
+
+My project uses:
+
+HTML
+
+CSS
+
+JavaScript
+
+Supabase
+
+Supabase PostgreSQL
+
+Supabase Authentication
+
+Supabase Storage
+
+Supabase Edge Functions
+
+GitHub Pages or the existing deployment configuration
+
+Inspect the actual repository before making changes. If additional frameworks or services are already being used, maintain compatibility.
+
+Before implementation:
+
+Inspect every source file.
+
+Inspect existing frontend navigation.
+
+Inspect Supabase tables and relationships.
+
+Inspect existing authentication.
+
+Inspect storage buckets and policies.
+
+Inspect existing API connections.
+
+Inspect existing AI integrations.
+
+Inspect existing datasets and import status.
+
+Identify broken features and errors.
+
+Prepare a safe implementation plan.
+
+Do not delete working data or recreate existing database tables unnecessarily.
+
+2. MARUTHAM INTRODUCTION VIDEO AND SPLASH SCREEN
+
+Implement my Marutham introduction video as the actual application splash screen.
+
+The visual concept is:
+
+Dark, cinematic, premium technology atmosphere.
+
+Screen begins in darkness.
+
+The word MARUTHAM gradually appears.
+
+Elegant futuristic typography.
+
+Subtle cinematic lighting.
+
+Premium cyber-agriculture identity.
+
+Smooth transition into the actual application.
+
+Use the Marutham introduction video asset I provide.
+
+If the video file is already in the project, locate and use that exact asset. Do not create a fake video filename or broken path.
+
+If the asset is not available, implement a branded animated fallback and clearly identify where I must add the actual video file.
+
+Splash screen functionality
+
+Show the introduction video when the application first opens, according to the configured display preference.
+
+Use a muted video for autoplay compatibility.
+
+Include a skip option.
+
+Automatically transition to the login or registration page.
+
+Avoid playing the video repeatedly during ordinary navigation.
+
+Support mobile and desktop screen sizes.
+
+Use an optimised video format and compression.
+
+Add a poster/fallback image.
+
+Respect reduced-motion accessibility settings.
+
+Never allow a video-loading error to prevent access to the application.
+
+The splash screen must not delay the actual application unnecessarily.
+
+3. AUTOMATIC FARMER REGISTRATION AND AUTHENTICATION
+
+This is a critical requirement.
+
+Every new farmer entering Marutham must be able to create an account and have their profile saved in the real Supabase database.
+
+New farmer registration
+
+Implement a complete registration flow with:
+
+Full name
+
+Email or supported phone-based authentication
+
+Password or supported secure authentication method
+
+State
+
+District
+
+Taluk/block
+
+Village, optional
+
+Preferred language
+
+Farmer type
+
+Basic farm details
+
+Only request information necessary for registration and the selected services.
+
+Do not collect unnecessary sensitive documents during initial registration.
+
+Registration workflow
+
+When a farmer successfully signs up:
+
+Create the account through Supabase Authentication.
+
+Verify the authentication result.
+
+Automatically create the corresponding farmer profile in PostgreSQL.
+
+Link the profile to the authenticated user's ID.
+
+Save the farmer's selected location.
+
+Save onboarding progress.
+
+Redirect the farmer to their personalised dashboard.
+
+Record the registration event.
+
+Create the first authenticated session record where supported.
+
+Use a secure database trigger or trusted backend process to create profiles reliably.
+
+Handle duplicate registration, email verification, incomplete profiles and failed database operations.
+
+Do not create orphan profiles or duplicate farmer records.
+
+Existing farmers
+
+Existing registered farmers must be able to:
+
+Log in.
+
+Recover their account using supported authentication methods.
+
+Update their profile.
+
+Continue using their saved farm information.
+
+Access their previous records.
+
+Do not force existing farmers to register again.
+
+Guest visitors
+
+Allow only explicitly configured public pages to be accessed without authentication.
+
+Private farm records, saved schemes, personal documents, application tracking and other private services must require login.
+
+Never create accounts for visitors without their knowledge and consent.
+
+4. COMPLETE FARMER PROFILE AND PERSONALISATION
+
+Each farmer should have a saved profile.
+
+Include:
+
+Farmer ID
+
+Full name
+
+Authentication account reference
+
+State
+
+District
+
+Taluk/block
+
+Village, optional
+
+Preferred language
+
+Farmer category
+
+Landholding
+
+Land ownership or tenancy status
+
+Crops cultivated
+
+Irrigation information
+
+Relevant optional welfare information
+
+Farmers must be able to update their details.
+
+Personalise all modules according to their location and farm.
+
+For example:
+
+Karnataka farmers receive relevant Karnataka information.
+
+Tamil Nadu farmers receive relevant Tamil Nadu information.
+
+Maharashtra farmers receive relevant Maharashtra information.
+
+Do not show one state's schemes or crop recommendations to every farmer.
+
+5. REAL GOVERNMENT SCHEME DISCOVERY — 250+ GENUINE SCHEMES
+
+Build the complete Indian farmer scheme discovery portal.
+
+Target at least 250 genuine, verified government schemes over time.
+
+This is a real-data requirement, not permission to generate fictional records.
+
+Central scheme coverage
+
+Integrate relevant schemes from:
+
+Ministry of Agriculture and Farmers Welfare
+
+PM-KISAN
+
+PM Fasal Bima Yojana
+
+PM Krishi Sinchayee Yojana
+
+Soil Health Card Scheme
+
+Kisan Credit Card
+
+Agriculture Infrastructure Fund
+
+National Mission for Sustainable Agriculture
+
+National Mission on Natural Farming
+
+Rashtriya Krishi Vikas Yojana
+
+National Food Security Mission
+
+Horticulture development programmes
+
+Farm mechanisation support
+
+Dairy development
+
+Fisheries support
+
+Farmer Producer Organisation support
+
+Other verified government programmes
+
+State scheme coverage
+
+Cover all states and Union Territories.
+
+Include state-specific:
+
+Agriculture subsidies
+
+Irrigation subsidies
+
+Equipment assistance
+
+Seed support
+
+Fertiliser support
+
+Crop assistance
+
+Horticulture schemes
+
+Livestock schemes
+
+Dairy assistance
+
+Farmer welfare programmes
+
+Relevant rural development programmes
+
+Verified scheme information
+
+Every record must contain:
+
+Official scheme name
+
+Description
+
+Department
+
+Central/state classification
+
+Applicable state and district
+
+Beneficiary category
+
+Eligibility rules
+
+Landholding conditions
+
+Income conditions where relevant
+
+BPL/APL conditions where relevant
+
+Category conditions where legally relevant
+
+Tenant farmer eligibility
+
+Small and marginal farmer eligibility
+
+Benefits
+
+Subsidy percentage or amount where verified
+
+Maximum benefit limit where verified
+
+Required documents
+
+Application process
+
+Opening/closing dates where verified
+
+Official application link
+
+Official information source
+
+Last verification date
+
+Current scheme status
+
+Use official government sources as the primary authority, including myScheme, National Government Services Portal, relevant ministries, state agriculture departments and official scheme portals.
+
+Never invent schemes, eligibility rules, subsidy values or official links.
+
+Clearly distinguish active, closed, suspended, upcoming and unverified schemes.
+
+Farmer eligibility engine
+
+Use the farmer's saved information to calculate scheme matches.
+
+Consider where relevant:
+
+State
+
+District
+
+Landholding
+
+Land ownership or tenancy
+
+Crop
+
+Farmer type
+
+Income conditions
+
+BPL/APL ration card category
+
+Small/marginal farmer status
+
+Women farmer eligibility
+
+Social category where legally required
+
+Livestock
+
+Irrigation
+
+Existing beneficiary status
+
+Other official eligibility criteria
+
+BPL/APL information must only affect eligibility when the actual scheme rules require it.
+
+Do not assume all states use identical ration card categories.
+
+Results must show:
+
+Eligible
+
+Likely eligible
+
+More information required
+
+Not eligible based on verified criteria
+
+Verification required
+
+Explain why the farmer matches or does not match each condition.
+
+Provide a document checklist and official application link.
+
+Never represent a recommendation as government approval.
+
+Application management
+
+Allow farmers to:
+
+Save schemes
+
+Track applications
+
+Record reference numbers
+
+Upload required documents securely
+
+Record submission dates
+
+Track approval or rejection
+
+Add reminders
+
+Update application status
+
+Do not claim that an application has been submitted unless an actual authorised government integration confirms it.
+
+6. ALL 24 MARUTHAM MODULES
+
+Implement each module as a functional, independently usable feature.
+
+AI Crop Doctor: Real crop image analysis, supported disease and pest identification, preliminary recommendations and private diagnosis history.
+
+Agri Marketplace: Product listings, seller accounts, search, enquiries, inventory and moderation.
+
+Voice Assistance: Speech-to-text, text-to-speech and multilingual interaction.
+
+Scheme Discovery: Genuine schemes, eligibility matching and application tracking.
+
+Smart Weather Intelligence: Real location-based weather, rainfall, humidity and farming alerts.
+
+My Farm Management: Farm plots, land records, crops, activities and farm history.
+
+Smart Crop Calendar: State-, district-, crop-, season- and sowing-date-specific schedules.
+
+Soil Health Intelligence: Soil test records, pH, nutrients and verified recommendations.
+
+Smart Fertiliser Calculator: Crop and soil-based nutrient calculations.
+
+Mandi Price Intelligence: Real market prices, market comparison and price history.
+
+Marutham SkyWatch: Satellite and remote-sensing observations where available.
+
+Smart Irrigation Management: Irrigation schedules, water usage and soil moisture records.
+
+Farm Expense and Profit Tracker: Expenses, income and profit/loss reports.
+
+Farmer Community: Posts, comments, likes, image sharing and moderation.
+
+Crop Knowledge Library: Verified crop guides and state-specific cultivation information.
+
+AI Crop Recommendation: Recommendations using soil, season, weather, location and market information.
+
+Pest and Weed Library: Pest and weed identification guides and integrated management information.
+
+Post-Harvest Management: Harvesting, storage, grading, packaging and loss prevention.
+
+Farm Machinery Rentals: Machinery listings, rental enquiries and booking management.
+
+Agricultural Expert Connect: Expert profiles, consultation requests and appointment tracking.
+
+Crop Yield Estimator: Evidence-based yield estimates with clearly explained uncertainty.
+
+Crop Insurance Assistance: Insurance information, eligibility, documents and claim preparation.
+
+Offline Farming Assistant: Saved information, offline access and reliable synchronisation.
+
+Dairy and Livestock Management: Animal records, vaccination, feed, milk production and expenses.
+
+Each module must have:
+
+Its own frontend component/page.
+
+Its own data service.
+
+Its own loading state.
+
+Its own error handling.
+
+Its own empty state.
+
+Its own database operations.
+
+Appropriate access controls.
+
+Independent tests.
+
+Do not make one module depend on an unrelated module being opened first.
+
+7. CROP DOCTOR AND REAL AI DATASETS
+
+Implement real image-based crop problem identification.
+
+Use an actual trained and deployed model.
+
+IP102 may support insect pest recognition. It must not be treated as a complete plant disease dataset.
+
+Evaluate appropriate plant disease datasets separately, including PlantVillage where licensing and class coverage are suitable.
+
+Requirements:
+
+Image upload.
+
+Camera and gallery support.
+
+Image validation.
+
+Actual model inference.
+
+Supported crop and class list.
+
+Properly calibrated confidence where available.
+
+Preliminary diagnosis.
+
+Verified recommendations.
+
+Private history.
+
+Expert consultation option.
+
+Do not display fake AI diagnoses or invented confidence scores.
+
+If the inference model is not deployed, show a clear unavailable status.
+
+8. FARMER COMMUNITY — CROP IMAGE SHARING
+
+Allow farmers to upload and share real crop photographs.
+
+Include:
+
+Camera upload
+
+Gallery upload
+
+Multiple images
+
+Crop name
+
+Growth stage
+
+Image category
+
+Description
+
+Optional state/district display
+
+Likes
+
+Comments
+
+Search and filters
+
+Post editing and deletion
+
+Report and moderation tools
+
+Use Supabase Storage for images and PostgreSQL for post metadata.
+
+Keep private Crop Doctor records separate from public community posts.
+
+Never publish a private diagnosis image without explicit farmer approval.
+
+9. MARUTHAM AI FARMER ASSISTANT
+
+Display this welcome message when the assistant opens:
+
+"Welcome to MARUTHAM! 🌱 I'm your intelligent farming assistant. I can help you identify crop problems, discover government schemes, understand weather conditions, plan your crop calendar and manage your farm. First, tell me where your farm is located, or describe a farming problem you want to solve. How can I help you today?"
+
+The assistant must:
+
+Use saved farmer location.
+
+Avoid asking for the same details repeatedly.
+
+Support available regional languages.
+
+Accept text and voice.
+
+Connect to relevant modules.
+
+Answer using actual verified database records.
+
+Show official sources where relevant.
+
+Explain uncertainty.
+
+Never invent prices, schemes, weather or diagnoses.
+
+Use secure server-side AI functions.
+
+Do not provide unrestricted database access to the AI.
+
+10. COMPLETE SUPABASE DATABASE AND SYNCHRONISATION
+
+Inspect the existing database before making changes.
+
+Create or extend tables as required:
+
+farmer_profiles
+
+farmer_locations
+
+farms
+
+farm_plots
+
+crops
+
+crop_varieties
+
+crop_calendars
+
+crop_calendar_tasks
+
+crop_doctor_records
+
+crop_disease_library
+
+pest_library
+
+knowledge_articles
+
+soil_test_records
+
+fertiliser_recommendations
+
+weather_records
+
+mandi_prices
+
+irrigation_records
+
+farm_expenses
+
+farm_income
+
+community_posts
+
+community_post_images
+
+community_comments
+
+community_likes
+
+community_reports
+
+marketplace_products
+
+marketplace_orders
+
+machinery_listings
+
+machinery_bookings
+
+expert_profiles
+
+expert_consultations
+
+livestock_records
+
+livestock_health_records
+
+insurance_records
+
+scheme_records
+
+scheme_eligibility_rules
+
+scheme_documents
+
+scheme_saved
+
+scheme_applications
+
+scheme_application_documents
+
+scheme_notifications
+
+dataset_registry
+
+dataset_import_logs
+
+user_sessions
+
+auth_activity_logs
+
+admin_users
+
+app_notifications
+
+audit_logs
+
+Do not duplicate existing tables.
+
+Database synchronisation requirements
+
+The database must be the source of truth for persistent application records.
+
+Implement:
+
+Automatic farmer profile creation after successful registration.
+
+Reliable login and logout event recording.
+
+Synchronisation of farmer profile changes.
+
+Synchronisation of farm records.
+
+Synchronisation of crop calendar changes.
+
+Synchronisation of scheme applications.
+
+Synchronisation of community posts and images.
+
+Synchronisation of admin changes.
+
+Dataset import and validation logging.
+
+Safe offline change queues where supported.
+
+All database writes must:
+
+Validate the authenticated user.
+
+Verify permissions.
+
+Use proper constraints.
+
+Handle failures.
+
+Avoid duplicate records.
+
+Return confirmed success or a clear error.
+
+Never silently ignore a failed database operation.
+
+Use database transactions or safe server-side workflows for related operations that must succeed together.
+
+For offline synchronisation:
+
+Queue supported changes.
+
+Retry safely.
+
+Use idempotency where appropriate.
+
+Detect conflicting updates.
+
+Show pending, synced or failed status.
+
+Never overwrite newer server data silently.
+
+Use timestamps consistently and store them in UTC, converting to the farmer's local time for display.
+
+Security
+
+Enable Supabase RLS for all private records.
+
+Farmers must only access their own private data.
+
+Public community posts must be separated from private farm data.
+
+Never expose service-role keys or AI API keys in frontend JavaScript.
+
+Use secure environment variables and Edge Functions.
+
+11. ADMIN DASHBOARD — COMPLETE MANAGEMENT AND MONITORING
+
+Create a professional, secure Admin Dashboard.
+
+Include:
+
+Total farmers
+
+Registered farmers
+
+Active accounts
+
+New registrations
+
+Scheme management
+
+Crop management
+
+Dataset management
+
+AI model status
+
+API integration status
+
+Community moderation
+
+Marketplace moderation
+
+Expert verification
+
+Notifications
+
+Audit logs
+
+Login/logout monitoring
+
+11.1 Farmer registration monitoring
+
+Admin must be able to view:
+
+Total registered farmers
+
+New registrations today
+
+New registrations this week
+
+New registrations this month
+
+Farmer name
+
+Farmer ID
+
+Registration date
+
+State
+
+District
+
+Account status
+
+Last successful login
+
+Only display personal information authorised for the administrator's role.
+
+11.2 Farmer login/logout monitoring
+
+Create a dedicated section called Farmer Login & Logout Activity.
+
+Display:
+
+Farmer name
+
+Farmer account ID
+
+Login date and time
+
+Logout date and time
+
+Session duration
+
+Login status
+
+Session status
+
+Last activity timestamp
+
+Filters:
+
+Today
+
+Yesterday
+
+Last 7 days
+
+Last 30 days
+
+Custom date
+
+Farmer
+
+State
+
+District
+
+Event type
+
+Session status
+
+Event types:
+
+Successful login
+
+Successful logout
+
+Failed login, where reliably observable
+
+Session expired
+
+Session revoked
+
+Password reset, where supported
+
+Account disabled
+
+11.3 Administrator login/logout monitoring
+
+Create a separate administrator activity section.
+
+Display:
+
+Administrator name
+
+Administrator ID
+
+Login timestamp
+
+Logout timestamp
+
+Session duration
+
+Last activity
+
+Session status
+
+Security events
+
+Only authorised super administrators may access sensitive administrator activity.
+
+11.4 Individual farmer activity timeline
+
+When an admin opens a farmer account, display:
+
+Registration date
+
+Last login
+
+Last confirmed logout
+
+Recent sessions
+
+Account status
+
+Profile updates
+
+Relevant security events
+
+Do not expose private conversations, private documents or unrelated sensitive information.
+
+11.5 Authentication activity database
+
+Use or extend:
+
+user_sessions
+
+id
+
+user_id
+
+session_reference
+
+login_at
+
+logout_at
+
+last_activity_at
+
+session_status
+
+logout_reason
+
+created_at
+
+auth_activity_logs
+
+id
+
+user_id
+
+event_type
+
+event_timestamp
+
+event_source
+
+success
+
+safe_metadata
+
+created_at
+
+Use trusted server-side mechanisms or verified authentication hooks for recording events.
+
+Do not allow the frontend to create arbitrary login events for another user.
+
+A browser closing is not necessarily a confirmed logout.
+
+Distinguish:
+
+Confirmed logout
+
+Expired session
+
+Revoked session
+
+Unconfirmed session
+
+Do not invent logout timestamps.
+
+Track multiple devices separately only where the authentication architecture supports reliable session identification.
+
+Never store passwords, OTPs, access tokens or refresh tokens in logs.
+
+11.6 Admin permissions
+
+Farmers cannot access admin pages or records.
+
+Admins cannot grant themselves super-admin privileges through frontend changes.
+
+Role verification must happen on the server.
+
+Sensitive admin logs must have stricter access controls.
+
+Historical security logs must not be editable through ordinary dashboard actions.
+
+Log important administrator actions in audit_logs.
+
+12. DATASET MANAGEMENT AND REAL DATA INTEGRATION
+
+Create a central dataset registry.
+
+For each dataset, record:
+
+Dataset name
+
+Related module
+
+Data source
+
+Official URL
+
+Licence
+
+Import date
+
+Last update
+
+Record count
+
+Validation status
+
+Active status
+
+Import errors
+
+Support:
+
+CSV
+
+JSON
+
+Official APIs
+
+Scheduled refresh where supported
+
+Validation
+
+Duplicate detection
+
+Retry
+
+Import logs
+
+Activation/deactivation
+
+Use relevant genuine data sources for:
+
+Crops
+
+Diseases
+
+Pests
+
+Schemes
+
+Weather
+
+Mandi prices
+
+Soil
+
+Crop calendars
+
+Fertiliser recommendations
+
+Livestock
+
+Agricultural education
+
+Machinery
+
+Remote sensing
+
+Do not show uploaded but invalid data as active.
+
+Do not hardcode dataset counters.
+
+Show the real number of validated active datasets from the database.
+
+13. API AND EXTERNAL SERVICE INTEGRATION
+
+For every module requiring external data, identify the actual provider.
+
+Examples:
+
+Weather provider
+
+AGMARKNET or other official mandi data source
+
+Government scheme sources
+
+Agricultural datasets
+
+AI inference provider
+
+Remote-sensing provider
+
+Implement secure server-side API calls.
+
+Show:
+
+Connected
+
+Not configured
+
+Temporarily unavailable
+
+Last successful update
+
+Last error
+
+Never pretend an API is connected if its credentials or access are missing.
+
+If an external provider requires an API key, document exactly where it must be configured.
+
+14. PREMIUM FARMER INTERFACE
+
+Build a clean, modern, professional and mobile-first interface.
+
+Farmer dashboard should show:
+
+Welcome message
+
+Farm location
+
+Weather
+
+My crops
+
+Crop calendar tasks
+
+Relevant government schemes
+
+Scheme application updates
+
+Mandi prices
+
+Crop Doctor
+
+Community
+
+Notifications
+
+Keep navigation simple and accessible.
+
+All buttons must have real functionality.
+
+Provide loading, empty, error, offline and success states.
+
+15. SECURITY, PRIVACY AND RELIABILITY
+
+Implement:
+
+Authentication validation
+
+Server-side role checks
+
+RLS
+
+Input validation
+
+Output sanitisation
+
+Secure storage policies
+
+File validation
+
+Rate limiting where appropriate
+
+Duplicate request prevention
+
+Session management
+
+Error logging
+
+Audit logging
+
+Secure API credentials
+
+Data deletion and retention controls
+
+Collect only the information genuinely needed for each feature.
+
+Do not store full Aadhaar numbers or unnecessary identity information.
+
+Protect uploaded documents.
+
+Do not expose private farmer information in community posts or public URLs.
+
+16. COMPLETE INDEPENDENT FEATURE TESTING
+
+Test each feature separately and then test the complete application workflow.
+
+Registration and authentication
+
+New farmer registration
+
+Existing farmer login
+
+Duplicate account handling
+
+Profile creation
+
+Profile update
+
+Logout
+
+Session expiration
+
+Admin authentication
+
+Schemes
+
+Search genuine schemes
+
+State filtering
+
+District filtering
+
+BPL/APL eligibility where relevant
+
+Landholding eligibility
+
+Missing information
+
+Document checklist
+
+Application tracking
+
+Official links
+
+Farmer modules
+
+Crop Doctor image upload
+
+Actual model inference
+
+Community image sharing
+
+Crop calendar creation and editing
+
+Weather data
+
+Mandi prices
+
+Soil records
+
+Fertiliser calculations
+
+Farm expenses
+
+Marketplace
+
+Expert requests
+
+Offline synchronisation
+
+Livestock records
+
+Admin
+
+Farmer registrations
+
+Farmer login/logout logs
+
+Admin login/logout logs
+
+Session status
+
+Activity filters
+
+Dataset management
+
+Scheme management
+
+Role protection
+
+Audit logs
+
+Reliability
+
+Empty database
+
+Slow network
+
+Offline mode
+
+Invalid inputs
+
+Missing API keys
+
+Failed API calls
+
+Failed database operations
+
+Duplicate submissions
+
+Expired authentication
+
+Unauthorised access
+
+Invalid images
+
+Large uploads
+
+Conflicting offline changes
+
+Fix all reproducible errors.
+
+Do not claim tests passed unless they were actually executed.
+
+17. FINAL IMPLEMENTATION AND DELIVERY
+
+Do not stop after designing screens.
+
+Implement the actual code and database changes.
+
+Deliver:
+
+Updated existing application source code.
+
+Updated farmer dashboard.
+
+Updated admin dashboard.
+
+Working splash screen video integration.
+
+Complete farmer registration and authentication.
+
+Supabase database migrations.
+
+RLS policies.
+
+Storage bucket configuration.
+
+Supabase Edge Functions.
+
+Scheme data import system.
+
+Dataset registry and import tools.
+
+Login/logout activity monitoring.
+
+API configuration instructions.
+
+Deployment instructions.
+
+Independent module test results.
+
+Known limitations and missing integrations.
+
+FINAL ACCEPTANCE REQUIREMENTS
+
+Marutham must not be declared production-ready until:
+
+New farmers can register successfully.
+
+Farmer profiles are automatically saved and linked to Supabase Auth.
+
+Existing farmers can log in without registering again.
+
+Farmer records synchronise with the database.
+
+Login/logout events are accurately recorded.
+
+Admin can view authorised farmer activity.
+
+Super admin can view administrator activity.
+
+The splash screen works without blocking the application.
+
+All 24 modules work independently.
+
+Scheme discovery uses genuine, traceable scheme data.
+
+Eligibility results use actual scheme rules.
+
+BPL/APL conditions are applied only where relevant.
+
+Crop images can be shared safely.
+
+Crop Doctor uses a real deployed model for supported classes.
+
+Dataset counts reflect actual validated records.
+
+State and district personalisation works.
+
+Database security and RLS are correctly enforced.
+
+All critical tests pass.
+
+FINAL COMMAND:
+
+Transform the existing MARUTHAM project into a genuinely operational agriculture platform.
+
+Connect the frontend, backend, authentication, database, storage, datasets, AI services and admin monitoring.
+
+Make every feature independently usable and reliably synchronised.
+
+Do not create fake users, fake schemes, fake datasets, fake login records or fake success messages.
+
+Do not mark an incomplete integration as active.
+
+Implement, test, debug, verify and document the complete application.
+
+The final result must be suitable for real farmers to register and start using, with honest explanations wherever an external service or government integration still requires configuration.

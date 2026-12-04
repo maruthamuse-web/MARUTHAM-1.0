@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #F7FAF7;
+    color: #0F1F14;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes plough-move {
+  0% {
+    transform: translateX(-18px);
+  }
+  50% {
+    transform: translateX(18px);
+  }
+  100% {
+    transform: translateX(-18px);
+  }
+}
+
+@keyframes furrow-reveal {
+  0% {
+    stroke-dashoffset: 260;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sprout-grow {
+  0%, 100% {
+    transform: scaleY(0.92);
+  }
+  50% {
+    transform: scaleY(1.06);
+  }
+}
+
+.animate-plough {
+  animation: plough-move 2.4s ease-in-out infinite;
+}
+
+.animate-furrow {
+  stroke-dasharray: 260;
+  animation: furrow-reveal 2.2s ease-out forwards;
+}
+
+.animate-sprout {
+  transform-origin: bottom center;
+  animation: sprout-grow 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-plough,
+  .animate-furrow,
+  .animate-sprout {
+    animation: none;
+  }
+}

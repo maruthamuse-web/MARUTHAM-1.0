@@ -1,0 +1,6 @@
+{
+  "name": "MARUTHAM — Smart Agriculture Platform",
+  "description": "AI-powered smart agriculture platform helping farmers with crop diagnostics, weather intelligence, government schemes, soil analysis, market prices, and real-time agricultural dataset management.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

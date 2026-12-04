@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedAdmin() {
+      return isVerifiedUser()
+        && (
+          request.auth.token.email == 'maruthamuse@gmail.com'
+          || firestore.exists(/databases/ai-studio-marutham-f434a5bb-a825-4871-aebf-a20d57a65413/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Agricultural datasets (CSV, Excel, JSON, Images, ZIP archives up to 25 MB)
+    match /datasets/{categorySlug}/{fileName} {
+      allow read: if resource.contentType.matches('image/.*') || isVerifiedAdmin();
+      allow create, update: if isVerifiedAdmin()
+        && request.resource.size <= 25 * 1024 * 1024;
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Government scheme guideline PDFs and official documents
+    match /schemes/{fileName} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin()
+        && request.resource.size <= 25 * 1024 * 1024;
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Admin curated crop catalog images
+    match /crop-images/{fileName} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin()
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size <= 10 * 1024 * 1024;
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Farmer personal crop field photographs (strictly scoped to owner UID)
+    match /farmer-crops/{uid}/{fileName} {
+      allow read: if isVerifiedUser() && (request.auth.uid == uid || isVerifiedAdmin());
+      allow create, update: if isVerifiedUser()
+        && request.auth.uid == uid
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size <= 10 * 1024 * 1024;
+      allow delete: if isVerifiedUser() && (request.auth.uid == uid || isVerifiedAdmin());
+    }
+
+    // Farmer Community crop photos (verified owner upload/delete, public community read)
+    match /community-posts/{uid}/{fileName} {
+      allow read: if true;
+      allow create, update: if isVerifiedUser()
+        && request.auth.uid == uid
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size <= 8 * 1024 * 1024;
+      allow delete: if isVerifiedUser() && (request.auth.uid == uid || isVerifiedAdmin());
+    }
+
+    // Farmer personal scheme application checklists / supporting PDFs & images (strictly owner-private)
+    match /scheme-docs/{uid}/{fileName} {
+      allow read: if isVerifiedUser() && (request.auth.uid == uid || isVerifiedAdmin());
+      allow create, update: if isVerifiedUser()
+        && request.auth.uid == uid
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf'
+        )
+        && request.resource.size <= 10 * 1024 * 1024;
+      allow delete: if isVerifiedUser() && (request.auth.uid == uid || isVerifiedAdmin());
+    }
+  }
+}

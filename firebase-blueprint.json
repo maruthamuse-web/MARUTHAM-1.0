@@ -1,0 +1,1327 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Farmer or administrator auth profile record with role metadata and isolated PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "district": { "type": "string", "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 100 },
+        "village": { "type": "string", "maxLength": 120 },
+        "pinCode": { "type": "string", "maxLength": 16 },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
+        "primaryCrops": { "type": "array", "maxLength": 20 },
+        "farmSizeAcres": { "type": "number" },
+        "soilType": { "type": "string", "maxLength": 100 },
+        "irrigationAvailability": { "type": "string", "maxLength": 120 },
+        "farmingType": { "type": "string", "maxLength": 120 },
+        "farmerCategory": { "type": "string", "maxLength": 100 },
+        "incomeBracket": { "type": "string", "maxLength": 100 },
+        "agroClimaticZone": { "type": "string", "maxLength": 160 },
+        "taluk": { "type": "string", "maxLength": 120 },
+        "landOwnershipType": { "type": "string", "enum": ["Owner", "Tenant", "Sharecropper", "Joint"] },
+        "rationCardCategory": { "type": "string", "enum": ["None", "APL", "BPL", "Antyodaya", "Prefer not to say"] },
+        "accountStatus": { "type": "string", "enum": ["active", "disabled"] },
+        "lastLoginAt": { "type": "string", "maxLength": 40 },
+        "lastLogoutAt": { "type": "string", "maxLength": 40 },
+        "profileCompleted": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["farmer", "admin", "super_admin"] },
+        "permissions": { "type": "array", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "permissions", "createdAt", "updatedAt"]
+    },
+    "FarmerProfile": {
+      "title": "FarmerProfile",
+      "description": "Dedicated personalized farmer profile storing location, language, landholding, soil, irrigation, and crop profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "taluk": { "type": "string", "maxLength": 120 },
+        "village": { "type": "string", "maxLength": 120 },
+        "pinCode": { "type": "string", "maxLength": 16 },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
+        "totalFarmlandArea": { "type": "number" },
+        "soilType": { "type": "string", "maxLength": 100 },
+        "irrigationAvailability": { "type": "string", "maxLength": 120 },
+        "mainCrops": { "type": "array", "maxLength": 20 },
+        "farmingType": { "type": "string", "maxLength": 120 },
+        "farmerCategory": { "type": "string", "maxLength": 100 },
+        "incomeBracket": { "type": "string", "maxLength": 100 },
+        "agroClimaticZone": { "type": "string", "maxLength": 160 },
+        "landOwnershipType": { "type": "string", "enum": ["Owner", "Tenant", "Sharecropper", "Joint"] },
+        "rationCardCategory": { "type": "string", "enum": ["None", "APL", "BPL", "Antyodaya", "Prefer not to say"] },
+        "accountStatus": { "type": "string", "enum": ["active", "disabled"] },
+        "lastLoginAt": { "type": "string", "maxLength": 40 },
+        "lastLogoutAt": { "type": "string", "maxLength": 40 },
+        "profileCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "email", "fullName", "state", "district", "preferredLanguage",
+        "totalFarmlandArea", "mainCrops", "farmingType", "createdAt", "updatedAt"
+      ]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "Farmer primary farm record scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "village": { "type": "string", "maxLength": 120 },
+        "pinCode": { "type": "string", "maxLength": 16 },
+        "totalAreaAcres": { "type": "number" },
+        "soilType": { "type": "string", "maxLength": 100 },
+        "irrigationAvailability": { "type": "string", "maxLength": 120 },
+        "farmingType": { "type": "string", "maxLength": 120 },
+        "agroClimaticZone": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerUid", "farmName", "state", "district", "totalAreaAcres",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "FarmerCrop": {
+      "title": "FarmerCrop",
+      "description": "Private crop cultivation record owned by a farmer with lifecycle stage and harvest dates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmId": { "type": "string", "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "variety": { "type": "string", "maxLength": 140 },
+        "areaAcres": { "type": "number" },
+        "plantingDate": { "type": "string", "maxLength": 32 },
+        "growthStage": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "expectedHarvestDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "harvested"] },
+        "soilType": { "type": "string", "maxLength": 100 },
+        "irrigationType": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerUid", "cropName", "areaAcres", "plantingDate",
+        "growthStage", "expectedHarvestDate", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "CropImage": {
+      "title": "CropImage",
+      "description": "Photograph metadata and Firebase Storage download URL for farmer crop records or catalog entries.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerCropId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "downloadUrl": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "visibility": { "type": "string", "enum": ["private", "public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "farmerCropId", "cropName", "storagePath", "downloadUrl", "fileName", "visibility", "createdAt"]
+    },
+    "CropCatalogItem": {
+      "title": "CropCatalogItem",
+      "description": "Curated agricultural crop profile with image, soil, water, duration, guidance, and official resources.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "scientificName": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "suitableSeasons": { "type": "array", "maxLength": 10 },
+        "soilRequirements": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "waterRequirements": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "growingDurationDays": { "type": "number" },
+        "cultivationGuidance": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "fertilizerGuidance": { "type": "string", "maxLength": 600 },
+        "officialResourceName": { "type": "string", "maxLength": 200 },
+        "officialResourceUrl": { "type": "string", "maxLength": 500 },
+        "officialSource": { "type": "string", "maxLength": 300 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "approved", "published", "archived"] },
+        "localNames": { "type": "object" },
+        "rainfallRange": { "type": "string", "maxLength": 120 },
+        "temperatureRange": { "type": "string", "maxLength": 120 },
+        "sowingMonths": { "type": "string", "maxLength": 160 },
+        "harvestMonths": { "type": "string", "maxLength": 160 },
+        "climateNotes": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "cropName", "category", "imageUrl", "suitableSeasons",
+        "soilRequirements", "waterRequirements", "growingDurationDays",
+        "cultivationGuidance", "updatedAt"
+      ]
+    },
+    "StateCropMapping": {
+      "title": "StateCropMapping",
+      "description": "State or Union Territory crop suitability summary across all 28 States and 8 UTs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "crops": { "type": "array", "maxLength": 40 },
+        "seasonsSummary": { "type": "string", "maxLength": 600 },
+        "agroClimaticSummary": { "type": "string", "maxLength": 800 },
+        "officialSource": { "type": "string", "maxLength": 300 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "state", "crops", "seasonsSummary", "agroClimaticSummary", "officialSource", "lastVerifiedDate", "updatedAt"]
+    },
+    "DistrictCropMapping": {
+      "title": "DistrictCropMapping",
+      "description": "District-level agro-climatic suitability and crop exclusions preventing inappropriate state-wide crop suggestions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "agroClimaticZone": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "suitableCrops": { "type": "array", "maxLength": 40 },
+        "excludedOrLimitedCrops": { "type": "array", "maxLength": 40 },
+        "preferredSeasons": { "type": "array", "maxLength": 10 },
+        "sowingWindowNotes": { "type": "string", "maxLength": 600 },
+        "soilAndIrrigationNotes": { "type": "string", "maxLength": 600 },
+        "officialSource": { "type": "string", "maxLength": 300 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "state", "district", "agroClimaticZone", "suitableCrops", "excludedOrLimitedCrops", "preferredSeasons", "officialSource", "lastVerifiedDate", "updatedAt"]
+    },
+    "CropCalendarTemplate": {
+      "title": "CropCalendarTemplate",
+      "description": "Verified crop-specific lifecycle activity template used to schedule farmer timelines.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "applicableStates": { "type": "array", "maxLength": 40 },
+        "applicableDistricts": { "type": "array", "maxLength": 60 },
+        "season": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "durationDays": { "type": "number" },
+        "steps": { "type": "array", "maxLength": 40 },
+        "officialSource": { "type": "string", "maxLength": 300 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "approved", "published", "archived"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cropId", "cropName", "applicableStates", "applicableDistricts", "season", "durationDays", "steps", "officialSource", "lastVerifiedDate", "status", "updatedAt"]
+    },
+    "CropActivity": {
+      "title": "CropActivity",
+      "description": "Private scheduled farming activity generated for a farmer crop record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerCropId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "activityName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["land_preparation", "sowing", "irrigation", "fertilization", "weed_management", "pest_monitoring", "crop_growth", "harvesting", "post_harvest"] },
+        "growthStage": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scheduledDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "scheduledEndDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "explanation": { "type": "string", "maxLength": 800 },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "skipped"] },
+        "reminderEnabled": { "type": "boolean" },
+        "weatherSensitive": { "type": "boolean" },
+        "weatherRiskType": { "type": "string", "enum": ["rain", "wind", "dry", "none"] },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "farmerCropId", "cropName", "activityName", "category", "growthStage", "scheduledDate", "scheduledEndDate", "priority", "status", "reminderEnabled", "weatherSensitive", "weatherRiskType", "createdAt", "updatedAt"]
+    },
+    "FarmerReminder": {
+      "title": "FarmerReminder",
+      "description": "Private farmer reminder linked to crop schedule activities, scheme deadlines, or weather alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerCropId": { "type": "string", "maxLength": 128 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "cropName": { "type": "string", "maxLength": 140 },
+        "reminderType": { "type": "string", "enum": ["irrigation", "fertilizer", "crop_inspection", "pest_monitoring", "weed_management", "harvesting", "scheme_deadline", "weather_alert"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 600 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "snoozed", "dismissed"] },
+        "snoozedUntil": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "reminderType", "title", "dueDate", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "WeatherRecord": {
+      "title": "WeatherRecord",
+      "description": "Private cached district weather forecast snapshot retrieved from Open-Meteo for calendar advisory checks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "humidityPct": { "type": "number" },
+        "windKmh": { "type": "number" },
+        "rainTodayMm": { "type": "number" },
+        "rainProbTodayPct": { "type": "number" },
+        "rain7DayMm": { "type": "number" },
+        "advisoryAlertType": { "type": "string", "enum": ["heavy_rain", "dry_spell", "high_wind", "normal"] },
+        "advisoryMessage": { "type": "string", "maxLength": 600 },
+        "sourceName": { "type": "string", "maxLength": 160 },
+        "fetchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "state", "district", "latitude", "longitude", "temperatureC", "humidityPct", "windKmh", "rainTodayMm", "rain7DayMm", "advisoryAlertType", "sourceName", "fetchedAt"]
+    },
+    "CropHistory": {
+      "title": "CropHistory",
+      "description": "Private archived harvest record preserving seasonal crop cultivation history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerCropId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "variety": { "type": "string", "maxLength": 140 },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "areaAcres": { "type": "number" },
+        "plantingDate": { "type": "string", "maxLength": 32 },
+        "harvestedDate": { "type": "string", "maxLength": 32 },
+        "totalActivitiesCount": { "type": "number" },
+        "completedActivitiesCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "farmerCropId", "cropName", "areaAcres", "plantingDate", "harvestedDate", "totalActivitiesCount", "completedActivitiesCount", "createdAt"]
+    },
+    "CropRecommendationRule": {
+      "title": "CropRecommendationRule",
+      "description": "State, district, agro-climatic zone, season, soil, and water suitability mapping for crop intelligence.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "districts": { "type": "array", "maxLength": 40 },
+        "agroClimaticZones": { "type": "array", "maxLength": 20 },
+        "seasons": { "type": "array", "maxLength": 10 },
+        "soilTypes": { "type": "array", "maxLength": 20 },
+        "waterAvailability": { "type": "array", "maxLength": 20 },
+        "minRainfallMm": { "type": "number" },
+        "maxRainfallMm": { "type": "number" },
+        "suitabilitySummary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "districtSpecificNote": { "type": "string", "maxLength": 600 },
+        "priorityWeight": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "cropId", "cropName", "state", "districts", "seasons",
+        "soilTypes", "waterAvailability", "suitabilitySummary", "priorityWeight", "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted administrator role assignment document managed by Super Admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "permissions": { "type": "array", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "permissions", "createdAt", "updatedAt"]
+    },
+    "DatasetCategory": {
+      "title": "DatasetCategory",
+      "description": "Agricultural dataset category mapping uploads to MARUTHAM modules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "targetModule": { "type": "string", "minLength": 1, "maxLength": 120 }
+      },
+      "required": ["id", "slug", "name", "description", "targetModule"]
+    },
+    "Dataset": {
+      "title": "Dataset",
+      "description": "Metadata and parsed preview for admin-uploaded datasets stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categorySlug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tags": { "type": "array", "maxLength": 20 },
+        "targetModule": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "fileType": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fileSizeBytes": { "type": "number" },
+        "storageBucket": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "downloadUrl": { "type": "string", "maxLength": 1500 },
+        "processingStatus": { "type": "string", "enum": ["uploaded", "queued", "processing", "parsed_ready_for_ml", "verified", "failed", "replaced"] },
+        "rowCount": { "type": "number" },
+        "schemaColumns": { "type": "array", "maxLength": 100 },
+        "previewRows": { "type": "array", "maxLength": 25 },
+        "archiveEntries": { "type": "array", "maxLength": 200 },
+        "version": { "type": "number" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "description", "categoryId", "categorySlug", "tags", "targetModule",
+        "fileName", "fileType", "mimeType", "fileSizeBytes", "storageBucket", "storagePath",
+        "processingStatus", "rowCount", "schemaColumns", "previewRows", "version",
+        "uploadedBy", "uploadedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "DatasetProcessingJob": {
+      "title": "DatasetProcessingJob",
+      "description": "Validation and ML-pipeline indexing job record for uploaded datasets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "datasetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "datasetName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jobType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["queued", "running", "parsed_ready_for_ml", "failed"] },
+        "recordsParsed": { "type": "number" },
+        "detectedColumns": { "type": "array", "maxLength": 100 },
+        "pipelineNotes": { "type": "string", "maxLength": 600 },
+        "errorMessage": { "type": "string", "maxLength": 600 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["id", "datasetId", "datasetName", "jobType", "status", "recordsParsed", "detectedColumns", "pipelineNotes", "startedAt", "createdBy"]
+    },
+    "FarmerScheme": {
+      "title": "FarmerScheme",
+      "description": "Verified Central, State, or District government agriculture scheme details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "alternativeName": { "type": "string", "maxLength": 160 },
+        "shortDesc": { "type": "string", "maxLength": 300 },
+        "detailedDesc": { "type": "string", "maxLength": 2000 },
+        "ministryOrState": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "department": { "type": "string", "maxLength": 220 },
+        "level": { "type": "string", "enum": ["Central", "State", "District"] },
+        "stateApplicability": { "type": "string", "maxLength": 200 },
+        "districtApplicability": { "type": "array", "maxLength": 50 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetBeneficiaries": { "type": "string", "maxLength": 300 },
+        "eligibleFarmerTypes": { "type": "array", "maxLength": 20 },
+        "landholdingConditions": { "type": "string", "maxLength": 400 },
+        "tenantConditions": { "type": "string", "maxLength": 400 },
+        "cropConditions": { "type": "string", "maxLength": 400 },
+        "incomeRequirements": { "type": "string", "maxLength": 400 },
+        "bplAplRequirements": { "type": "string", "maxLength": 300 },
+        "socialCategoryConditions": { "type": "string", "maxLength": 400 },
+        "womenEligibility": { "type": "string", "maxLength": 400 },
+        "subsidyType": { "type": "string", "maxLength": 160 },
+        "subsidyPercentage": { "type": "string", "maxLength": 120 },
+        "benefitAmount": { "type": "string", "maxLength": 160 },
+        "maxBenefitLimit": { "type": "string", "maxLength": 200 },
+        "benefitSummary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "eligibility": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "applicationProcedure": { "type": "string", "maxLength": 1500 },
+        "documentsRequired": { "type": "array", "maxLength": 30 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "officialInfoUrl": { "type": "string", "maxLength": 500 },
+        "officialSourceName": { "type": "string", "maxLength": 200 },
+        "helpline": { "type": "string", "maxLength": 120 },
+        "documentStoragePath": { "type": "string", "maxLength": 400 },
+        "documentFileName": { "type": "string", "maxLength": 240 },
+        "documentDownloadUrl": { "type": "string", "maxLength": 1500 },
+        "openingDate": { "type": "string", "maxLength": 40 },
+        "deadline": { "type": "string", "maxLength": 140 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "district_unverified"] },
+        "workflowStatus": { "type": "string", "enum": ["imported", "needs_verification", "verified", "published", "update_required", "closed"] },
+        "schemeStatus": { "type": "string", "enum": ["active", "closed", "upcoming", "suspended", "unverified"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "ministryOrState", "category", "benefitSummary", "eligibility", "documentsRequired", "officialUrl", "documentStoragePath", "deadline", "isActive", "createdAt", "updatedAt"]
+    },
+    "SchemeEligibilityRule": {
+      "title": "SchemeEligibilityRule",
+      "description": "Structured eligibility rule used to explain why a farmer qualifies or does not qualify.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "applicableStates": { "type": "array", "maxLength": 40 },
+        "applicableDistricts": { "type": "array", "maxLength": 60 },
+        "minLandAcres": { "type": "number" },
+        "maxLandAcres": { "type": "number" },
+        "eligibleCrops": { "type": "array", "maxLength": 30 },
+        "farmerCategories": { "type": "array", "maxLength": 15 },
+        "maxAnnualIncomeInr": { "type": "number" },
+        "requiresIrrigation": { "type": "string", "enum": ["any", "yes", "no"] },
+        "ownershipTypes": { "type": "array", "maxLength": 10 },
+        "rationCardCategories": { "type": "array", "maxLength": 10 },
+        "requiresLivestock": { "type": "boolean" },
+        "womenOnly": { "type": "boolean" },
+        "socialCategories": { "type": "array", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "schemeId", "schemeTitle", "applicableStates", "applicableDistricts",
+        "minLandAcres", "maxLandAcres", "requiresIrrigation", "updatedAt"
+      ]
+    },
+    "FarmerSchemeMatch": {
+      "title": "FarmerSchemeMatch",
+      "description": "Private scheme eligibility evaluation match saved for a farmer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["eligible", "likely_eligible", "more_info_required", "not_eligible", "verification_required", "partially_eligible"] },
+        "reasons": { "type": "array", "maxLength": 15 },
+        "evaluatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "schemeId", "schemeTitle", "status", "reasons", "evaluatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Farmer advisory, weather alert, or scheme verification notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetState": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetDistrict": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["weather", "scheme", "crop_advisory", "market", "system"] },
+        "actionPath": { "type": "string", "maxLength": 160 },
+        "readByUids": { "type": "array", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetUid", "targetState", "targetDistrict", "title", "message", "category", "actionPath", "readByUids", "createdAt"]
+    },
+    "CropInfo": {
+      "title": "CropInfo",
+      "description": "Verified crop agronomy guide for Crop Knowledge Library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scientificName": { "type": "string", "maxLength": 160 },
+        "season": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "soilType": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "waterRequirement": { "type": "string", "maxLength": 200 },
+        "durationDays": { "type": "number" },
+        "recommendedFertilizer": { "type": "string", "maxLength": 500 },
+        "sowingGuide": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "harvestGuide": { "type": "string", "maxLength": 1500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cropName", "scientificName", "season", "soilType", "waterRequirement", "durationDays", "recommendedFertilizer", "sowingGuide", "harvestGuide", "updatedAt"]
+    },
+    "DiseaseInfo": {
+      "title": "DiseaseInfo",
+      "description": "Crop disease, pest, and treatment guide for Pest and Weed Library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "diseaseName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "affectedCrop": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "pathogenType": { "type": "string", "enum": ["Fungal", "Bacterial", "Viral", "Nutrient", "Pest"] },
+        "symptoms": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "organicRemedy": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "chemicalRemedy": { "type": "string", "maxLength": 1500 },
+        "preventionSteps": { "type": "string", "maxLength": 1500 },
+        "severity": { "type": "string", "enum": ["Low", "Moderate", "High"] },
+        "datasetSource": { "type": "string", "enum": ["PlantVillage", "IP102", "ICAR / KVK Verified"] },
+        "datasetLicenseNote": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "diseaseName", "affectedCrop", "pathogenType", "symptoms", "organicRemedy", "chemicalRemedy", "preventionSteps", "severity", "updatedAt"]
+    },
+    "MarketplaceConfig": {
+      "title": "MarketplaceConfig",
+      "description": "Managed Agri Marketplace categories document.",
+      "type": "object",
+      "properties": {
+        "categories": { "type": "array", "maxLength": 30 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categories", "updatedAt"]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Farmer produce or agricultural input listing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "priceInr": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "quantityAvailable": { "type": "number" },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sellerContact": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "sold", "archived", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sellerUid", "title", "category", "priceInr", "unit", "quantityAvailable", "location", "sellerName", "sellerContact", "description", "status", "createdAt", "updatedAt"]
+    },
+    "FarmPlot": {
+      "title": "FarmPlot",
+      "description": "Private farmer plot record scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "plotName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "areaAcres": { "type": "number" },
+        "sowingDate": { "type": "string", "maxLength": 32 },
+        "soilType": { "type": "string", "maxLength": 100 },
+        "irrigationType": { "type": "string", "maxLength": 100 },
+        "stage": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "plotName", "cropName", "areaAcres", "sowingDate", "soilType", "irrigationType", "stage", "notes", "createdAt", "updatedAt"]
+    },
+    "FarmExpense": {
+      "title": "FarmExpense",
+      "description": "Private farmer expense or income ledger entry scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["expense", "income"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "amountInr": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "date", "cropName", "type", "category", "amountInr", "notes", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Farmer community discussion post with crop photo sharing, likes, replies, and moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "showLocation": { "type": "boolean" },
+        "cropTag": { "type": "string", "maxLength": 80 },
+        "cropName": { "type": "string", "maxLength": 120 },
+        "growthStage": { "type": "string", "maxLength": 80 },
+        "imageCategory": { "type": "string", "enum": ["Healthy Crop", "Disease Symptom", "Pest Sighting", "Soil/Water", "Harvest & Yield"] },
+        "imageUrls": { "type": "array", "maxLength": 4 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "likedByUids": { "type": "array", "maxLength": 500 },
+        "reportCount": { "type": "number" },
+        "moderationStatus": { "type": "string", "enum": ["active", "flagged", "removed"] },
+        "replies": { "type": "array", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorUid", "authorName", "district", "cropTag", "title", "body", "replies", "createdAt", "updatedAt"]
+    },
+    "ExpertQuestion": {
+      "title": "ExpertQuestion",
+      "description": "Farmer agronomy question submitted to agricultural specialists.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "crop": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 100 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "expertName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Open", "Answered"] },
+        "answer": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "farmerUid", "farmerName", "crop", "district", "question", "expertName", "status", "answer", "createdAt", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Audit log of administrator actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorEmail", "action", "entityType", "entityId", "details", "createdAt"]
+    },
+    "MandiPriceEntry": {
+      "title": "MandiPriceEntry",
+      "description": "Live APMC commodity market benchmark rate managed by administrators and synced to farmers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commodity": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "variety": { "type": "string", "maxLength": 140 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "market": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "minPrice": { "type": "number" },
+        "modalPrice": { "type": "number" },
+        "maxPrice": { "type": "number" },
+        "trend": { "type": "string", "maxLength": 80 },
+        "updatedByEmail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "commodity", "variety", "state", "district", "market", "unit", "minPrice", "modalPrice", "maxPrice", "trend", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "CropDiagnosisReview": {
+      "title": "CropDiagnosisReview",
+      "description": "Farmer crop leaf upload processed by Gemini AI with agronomist review, multi-image thumbnails, uncertainty handling, and private follow-up controls.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "farmerLocation": { "type": "string", "maxLength": 160 },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "cropName": { "type": "string", "maxLength": 140 },
+        "growthStage": { "type": "string", "maxLength": 80 },
+        "symptoms": { "type": "string", "maxLength": 1500 },
+        "imageDataUrl": { "type": "string", "maxLength": 350000 },
+        "imageUrls": { "type": "array", "maxLength": 4 },
+        "identifiedCrop": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "diagnosisTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pathogenCategory": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "severityLevel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "confidenceScore": { "type": "number", "description": "Nullable AI confidence score (0-100) or null when image quality is insufficient." },
+        "uncertaintyExplanation": { "type": "string", "maxLength": 800 },
+        "imageQualityAdequate": { "type": "boolean" },
+        "retakePhotoGuidance": { "type": "string", "maxLength": 600 },
+        "alternativeExplanations": { "type": "array", "maxLength": 5 },
+        "modelVersion": { "type": "string", "maxLength": 80 },
+        "isPublicShared": { "type": "boolean" },
+        "followUpStatus": { "type": "string", "enum": ["monitoring", "treated", "resolved", "escalated_to_expert"] },
+        "organicTreatment": { "type": "array", "maxLength": 15 },
+        "chemicalTreatment": { "type": "array", "maxLength": 15 },
+        "preventionChecklist": { "type": "array", "maxLength": 15 },
+        "whenToCallExpert": { "type": "string", "maxLength": 1000 },
+        "reviewStatus": { "type": "string", "enum": ["pending_review", "approved", "overridden"] },
+        "agronomistOverrideTitle": { "type": "string", "maxLength": 200 },
+        "agronomistNotes": { "type": "string", "maxLength": 1500 },
+        "reviewedByEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "farmerUid", "farmerName", "farmerLocation", "cropName", "symptoms",
+        "imageDataUrl", "identifiedCrop", "diagnosisTitle", "pathogenCategory",
+        "severityLevel", "confidenceScore", "organicTreatment", "chemicalTreatment",
+        "preventionChecklist", "whenToCallExpert", "reviewStatus",
+        "agronomistOverrideTitle", "agronomistNotes", "reviewedByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "FieldTelemetryZone": {
+      "title": "FieldTelemetryZone",
+      "description": "Live soil moisture, NPK, and drip irrigation valve zone telemetry mirrored from Realtime Database.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "locationLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "soilMoisturePct": { "type": "number" },
+        "nitrogenMgKg": { "type": "number" },
+        "phosphorusMgKg": { "type": "number" },
+        "potassiumMgKg": { "type": "number" },
+        "soilPh": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "valveOpen": { "type": "boolean" },
+        "pumpActive": { "type": "boolean" },
+        "flowRateLpm": { "type": "number" },
+        "automationMode": { "type": "string", "enum": ["auto", "manual"] },
+        "moistureThresholdPct": { "type": "number" },
+        "history": { "type": "array", "maxLength": 24 },
+        "updatedByEmail": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "zoneName", "cropName", "locationLabel", "soilMoisturePct",
+        "nitrogenMgKg", "phosphorusMgKg", "potassiumMgKg", "soilPh", "temperatureC",
+        "valveOpen", "pumpActive", "flowRateLpm", "automationMode", "moistureThresholdPct",
+        "history", "updatedByEmail", "updatedAt"
+      ]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Authenticated user login session lifecycle record with verified logout timestamps only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userRole": { "type": "string", "enum": ["farmer", "admin", "super_admin"] },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "portal": { "type": "string", "enum": ["farmer", "admin"] },
+        "sessionReference": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deviceSummary": { "type": "string", "maxLength": 180 },
+        "loginAt": { "type": "string", "format": "date-time" },
+        "logoutAt": { "type": "string", "maxLength": 40 },
+        "lastActivityAt": { "type": "string", "format": "date-time" },
+        "sessionDurationSeconds": { "type": "number" },
+        "sessionStatus": { "type": "string", "enum": ["active", "confirmed_logout", "expired", "revoked", "unconfirmed"] },
+        "logoutReason": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "userName", "userRole", "portal", "sessionReference", "loginAt", "lastActivityAt", "sessionStatus", "createdAt"]
+    },
+    "AuthActivityLog": {
+      "title": "AuthActivityLog",
+      "description": "Immutable authentication security and login/logout event log without credentials or tokens.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userEmail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userRole": { "type": "string", "enum": ["farmer", "admin", "super_admin"] },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "eventType": { "type": "string", "enum": ["login_success", "logout_confirmed", "login_failed", "session_expired", "session_revoked", "password_reset", "registration_created", "profile_updated", "account_disabled"] },
+        "eventTimestamp": { "type": "string", "format": "date-time" },
+        "eventSource": { "type": "string", "enum": ["firebase_auth", "session_guard", "admin_action"] },
+        "success": { "type": "boolean" },
+        "safeMetadata": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "userName", "userRole", "eventType", "eventTimestamp", "eventSource", "success", "createdAt"]
+    },
+    "SavedScheme": {
+      "title": "SavedScheme",
+      "description": "Private saved government scheme bookmark owned by a farmer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ministryOrState": { "type": "string", "maxLength": 200 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "schemeId", "schemeTitle", "createdAt"]
+    },
+    "SchemeApplication": {
+      "title": "SchemeApplication",
+      "description": "Private farmer scheme application tracker storing local status, reference numbers, and document checklists.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "submissionDate": { "type": "string", "maxLength": 40 },
+        "reminderDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "preparing", "submitted_externally", "approved", "rejected"] },
+        "checklistCompleted": { "type": "array", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "schemeId", "schemeTitle", "status", "checklistCompleted", "createdAt", "updatedAt"]
+    },
+    "CommunityReport": {
+      "title": "CommunityReport",
+      "description": "Moderation report filed by a farmer against a community post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "postTitle": { "type": "string", "maxLength": 200 },
+        "postAuthorUid": { "type": "string", "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed", "action_taken"] },
+        "reviewedByEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "reporterUid", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "MachineryListing": {
+      "title": "MachineryListing",
+      "description": "Farm machinery rental listing shared by equipment owners or administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "equipmentName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Tractor", "Harvester", "Drone Sprayer", "Power Tiller", "Seed Drill", "Pump Set"] },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ratePerHourInr": { "type": "number" },
+        "ratePerDayInr": { "type": "number" },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "availabilityStatus": { "type": "string", "enum": ["available", "booked", "maintenance"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "equipmentName", "category", "state", "district", "ratePerDayInr", "availabilityStatus", "createdAt", "updatedAt"]
+    },
+    "MachineryBooking": {
+      "title": "MachineryBooking",
+      "description": "Private farmer booking request for agricultural machinery rentals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "equipmentName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bookingDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "durationDays": { "type": "number" },
+        "totalEstimatedInr": { "type": "number" },
+        "district": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["requested", "confirmed", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "farmerUid", "farmerName", "listingId", "equipmentName", "bookingDate", "durationDays", "status", "createdAt", "updatedAt"]
+    },
+    "LivestockRecord": {
+      "title": "LivestockRecord",
+      "description": "Private farmer dairy and livestock animal inventory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tagNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "animalName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "species": { "type": "string", "enum": ["Cow", "Buffalo", "Goat", "Sheep", "Poultry Flock"] },
+        "breed": { "type": "string", "maxLength": 120 },
+        "ageMonths": { "type": "number" },
+        "dailyMilkLitres": { "type": "number" },
+        "feedPerDayKg": { "type": "number" },
+        "healthStatus": { "type": "string", "enum": ["Healthy", "Under Observation", "Vaccination Due"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "tagNumber", "animalName", "species", "healthStatus", "createdAt", "updatedAt"]
+    },
+    "LivestockHealthRecord": {
+      "title": "LivestockHealthRecord",
+      "description": "Private farmer livestock vaccination, veterinary checkup, and milk production log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "livestockId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "animalLabel": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recordType": { "type": "string", "enum": ["Vaccination", "Deworming", "Vet Checkup", "Milk Yield Log"] },
+        "date": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "nextDueDate": { "type": "string", "maxLength": 32 },
+        "milkLitresLogged": { "type": "number" },
+        "expenseInr": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "livestockId", "animalLabel", "recordType", "date", "createdAt"]
+    },
+    "InsuranceRecord": {
+      "title": "InsuranceRecord",
+      "description": "Private farmer PMFBY/WBCIS crop insurance calculation and claim checklist record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schemeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "season": { "type": "string", "enum": ["Kharif", "Rabi", "Annual / Horticultural"] },
+        "state": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "areaAcres": { "type": "number" },
+        "sumInsuredInr": { "type": "number" },
+        "estimatedFarmerPremiumInr": { "type": "number" },
+        "policyNumber": { "type": "string", "maxLength": 120 },
+        "claimStatus": { "type": "string", "enum": ["not_applied", "preparing_docs", "policy_active", "claim_submitted", "settled"] },
+        "checklistCompleted": { "type": "array", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "schemeName", "cropName", "season", "areaAcres", "sumInsuredInr", "claimStatus", "checklistCompleted", "createdAt", "updatedAt"]
+    },
+    "PostHarvestRecord": {
+      "title": "PostHarvestRecord",
+      "description": "Private farmer post-harvest storage, moisture, grading, and loss-prevention log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "quantityQuintals": { "type": "number" },
+        "moisturePct": { "type": "number" },
+        "storageMethod": { "type": "string", "enum": ["Hermetic Bags", "Cold Storage", "Warehouse / Godown", "Ventilated Silo", "Direct Mandi Sale"] },
+        "gradeQuality": { "type": "string", "enum": ["Grade A", "Grade B", "FAQ"] },
+        "packagingType": { "type": "string", "maxLength": 120 },
+        "spoilageRiskPct": { "type": "number" },
+        "storageLocation": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "cropName", "quantityQuintals", "moisturePct", "storageMethod", "gradeQuality", "createdAt", "updatedAt"]
+    },
+    "SchemeImportBatch": {
+      "title": "SchemeImportBatch",
+      "description": "Immutable admin CSV/JSON government scheme bulk import batch audit record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "totalRows": { "type": "number" },
+        "importedCount": { "type": "number" },
+        "duplicateCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "importedByEmail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "totalRows", "importedCount", "duplicateCount", "rejectedCount", "importedByEmail", "notes", "createdAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "Private farmer AI assistant conversation thread strictly scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "language": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
+        "lastMessagePreview": { "type": "string", "maxLength": 200 },
+        "messageCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "title", "language", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Private MARUTHAM AI farmer assistant message strictly scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "language": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
+        "modelVersion": { "type": "string", "maxLength": 80 },
+        "toolsUsed": { "type": "array", "maxLength": 12 },
+        "citations": { "type": "array", "maxLength": 12 },
+        "suggestedLinks": { "type": "array", "maxLength": 8 },
+        "feedback": { "type": "string", "description": "Nullable helpful or needs_improvement feedback flag." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "ownerUid", "role", "content", "createdAt"]
+    },
+    "AiFeedback": {
+      "title": "AiFeedback",
+      "description": "Farmer helpfulness rating on AI assistant or Crop Doctor responses without storing private conversation text.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rating": { "type": "string", "enum": ["helpful", "needs_improvement"] },
+        "module": { "type": "string", "enum": ["ai_assistant", "crop_doctor"] },
+        "language": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
+        "toolsUsed": { "type": "array", "maxLength": 12 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "conversationId", "messageId", "rating", "module", "language", "toolsUsed", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and PII document strictly readable/writable by owner or admin."
+    },
+    "/farmers/{farmerUid}": {
+      "schema": { "$ref": "#/entities/FarmerProfile" },
+      "description": "Personalized state-based farmer profile scoped strictly to owner or admin."
+    },
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "Private farmer farm location & landholding documents scoped by ownerUid."
+    },
+    "/farmer_crops/{cropId}": {
+      "schema": { "$ref": "#/entities/FarmerCrop" },
+      "description": "Private active & historical farmer crop cultivation records scoped by ownerUid."
+    },
+    "/crop_images/{imageId}": {
+      "schema": { "$ref": "#/entities/CropImage" },
+      "description": "Crop photograph Storage metadata & download URLs (owner-private or admin-public)."
+    },
+    "/crop_catalog/{cropId}": {
+      "schema": { "$ref": "#/entities/CropCatalogItem" },
+      "description": "Curated crop catalog with images, cultivation requirements, and official agronomy links."
+    },
+    "/crop_recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/CropRecommendationRule" },
+      "description": "State, district, agro-climatic zone, season, soil, and water suitability rules."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted admin/super_admin role registry writable only by Super Admins."
+    },
+    "/datasetCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/DatasetCategory" },
+      "description": "Nine MARUTHAM agricultural dataset categories."
+    },
+    "/datasets/{datasetId}": {
+      "schema": { "$ref": "#/entities/Dataset" },
+      "description": "Uploaded agricultural dataset metadata and preview rows synced across modules."
+    },
+    "/datasetProcessingJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/DatasetProcessingJob" },
+      "description": "Dataset ingestion, validation, and ML queue job records."
+    },
+    "/schemes/{schemeId}": {
+      "schema": { "$ref": "#/entities/FarmerScheme" },
+      "description": "Verified Central, State, and District government schemes, subsidies, and guidelines."
+    },
+    "/scheme_eligibility/{ruleId}": {
+      "schema": { "$ref": "#/entities/SchemeEligibilityRule" },
+      "description": "Structured scheme eligibility criteria for transparent farmer matching."
+    },
+    "/farmer_scheme_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/FarmerSchemeMatch" },
+      "description": "Private scheme eligibility check results scoped to ownerUid."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Regional agricultural advisories, weather alerts, and scheme notifications."
+    },
+    "/crops/{cropId}": {
+      "schema": { "$ref": "#/entities/CropInfo" },
+      "description": "Crop Knowledge Library agronomy reference entries."
+    },
+    "/diseases/{diseaseId}": {
+      "schema": { "$ref": "#/entities/DiseaseInfo" },
+      "description": "Pest and Weed Library entries."
+    },
+    "/marketplaceConfig/{configId}": {
+      "schema": { "$ref": "#/entities/MarketplaceConfig" },
+      "description": "Marketplace category allowlist document."
+    },
+    "/marketplaceListings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListing" },
+      "description": "Agri Marketplace farmer listings."
+    },
+    "/farmPlots/{plotId}": {
+      "schema": { "$ref": "#/entities/FarmPlot" },
+      "description": "Private farmer plot records scoped by ownerUid."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/FarmExpense" },
+      "description": "Private farmer income/expense ledger entries scoped by ownerUid."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Farmer community updates and replies."
+    },
+    "/expertQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/ExpertQuestion" },
+      "description": "Farmer questions submitted to agricultural specialists."
+    },
+    "/adminActivityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Administrative activity audit log."
+    },
+    "/state_crop_mapping/{mappingId}": {
+      "schema": { "$ref": "#/entities/StateCropMapping" },
+      "description": "Verified state-level and UT-level crop suitability summaries."
+    },
+    "/district_crop_mapping/{mappingId}": {
+      "schema": { "$ref": "#/entities/DistrictCropMapping" },
+      "description": "Verified district agro-climatic suitability and crop exclusion mappings."
+    },
+    "/crop_calendar_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/CropCalendarTemplate" },
+      "description": "Crop-specific agricultural activity timeline templates."
+    },
+    "/crop_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/CropActivity" },
+      "description": "Private farmer crop calendar activities scoped strictly to ownerUid."
+    },
+    "/farmer_reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/FarmerReminder" },
+      "description": "Private smart farm reminders scoped strictly to ownerUid."
+    },
+    "/weather_records/{recordId}": {
+      "schema": { "$ref": "#/entities/WeatherRecord" },
+      "description": "Private Open-Meteo cached district forecast records scoped strictly to ownerUid."
+    },
+    "/crop_history/{historyId}": {
+      "schema": { "$ref": "#/entities/CropHistory" },
+      "description": "Private archived crop harvest history records scoped strictly to ownerUid."
+    },
+    "/mandi_prices/{priceId}": {
+      "schema": { "$ref": "#/entities/MandiPriceEntry" },
+      "description": "Live Mandi Market Prices managed by administrators and synced to farmer price tables."
+    },
+    "/crop_diagnoses/{diagnosisId}": {
+      "schema": { "$ref": "#/entities/CropDiagnosisReview" },
+      "description": "Farmer Gemini AI crop diagnosis scans queued for agronomist review and overrides."
+    },
+    "/field_telemetry/{zoneId}": {
+      "schema": { "$ref": "#/entities/FieldTelemetryZone" },
+      "description": "IoT soil moisture, NPK sensor telemetry, and Zone A/B/C drip irrigation valve states."
+    },
+    "/user_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Verified farmer and administrator login session tracking records."
+    },
+    "/auth_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuthActivityLog" },
+      "description": "Security audit trail for farmer and administrator authentication events."
+    },
+    "/scheme_saved/{savedId}": {
+      "schema": { "$ref": "#/entities/SavedScheme" },
+      "description": "Private farmer bookmarked government schemes scoped to ownerUid."
+    },
+    "/scheme_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/SchemeApplication" },
+      "description": "Private farmer scheme application tracking records scoped to ownerUid."
+    },
+    "/community_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityReport" },
+      "description": "Farmer community moderation reports reviewed by platform administrators."
+    },
+    "/machinery_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MachineryListing" },
+      "description": "Farm machinery rental listings published for farmers."
+    },
+    "/machinery_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/MachineryBooking" },
+      "description": "Private farmer farm machinery booking requests scoped to farmerUid."
+    },
+    "/livestock_records/{recordId}": {
+      "schema": { "$ref": "#/entities/LivestockRecord" },
+      "description": "Private farmer livestock & dairy animal records scoped to ownerUid."
+    },
+    "/livestock_health_records/{recordId}": {
+      "schema": { "$ref": "#/entities/LivestockHealthRecord" },
+      "description": "Private livestock vaccination, veterinary checkup, and milk logs."
+    },
+    "/insurance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/InsuranceRecord" },
+      "description": "Private farmer crop insurance calculation and claim checklist records."
+    },
+    "/post_harvest_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PostHarvestRecord" },
+      "description": "Private farmer post-harvest storage, moisture, and grading records."
+    },
+    "/scheme_import_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SchemeImportBatch" },
+      "description": "Immutable admin CSV/JSON bulk scheme import logs."
+    },
+    "/ai_conversations/{convId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "Private farmer AI assistant conversation threads strictly scoped to ownerUid."
+    },
+    "/ai_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Private farmer AI assistant messages strictly scoped to ownerUid."
+    },
+    "/ai_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/AiFeedback" },
+      "description": "Anonymized quality feedback counts on AI assistant and Crop Doctor responses."
+    }
+  }
+}
