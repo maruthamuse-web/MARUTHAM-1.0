@@ -90,34 +90,39 @@ export function MandiPricesManager({
       onError("Commodity, APMC market name, and district are required.");
       return;
     }
+    const min = Number(form.minPrice) || 0;
+    const modal = Number(form.modalPrice) || 0;
+    const max = Number(form.maxPrice) || 0;
+
+    if (modal <= 0) {
+      onError("Please specify a valid modal price greater than 0.");
+      return;
+    }
+
     setSaving(true);
     try {
       await saveMandiPriceInFirebase(
         {
           id: editingId || undefined,
-          commodity: form.commodity,
-          variety: form.variety,
+          commodity: form.commodity.trim(),
+          variety: form.variety.trim() || "FAQ",
           state: form.state,
-          district: form.district,
-          market: form.market,
-          unit: form.unit,
-          minPrice: Number(form.minPrice) || 0,
-          modalPrice: Number(form.modalPrice) || 0,
-          maxPrice: Number(form.maxPrice) || 0,
+          district: form.district.trim(),
+          market: form.market.trim(),
+          unit: form.unit || "Quintal",
+          minPrice: min,
+          modalPrice: modal,
+          maxPrice: max || modal,
           trend: form.trend,
         },
         actor
       );
-      onNotice(
-        editingId
-          ? `Updated live mandi rate for ${form.commodity} (${form.market}).`
-          : `Added ${form.commodity} (${form.market}) to live /mandi_prices stream.`
-      );
+      onNotice(`Successfully saved mandi price for ${form.commodity} (${form.market}).`);
       setShowForm(false);
-      setEditingId(null);
       setForm(EMPTY_FORM);
+      setEditingId(null);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to save mandi rate.");
+      onError(err instanceof Error ? err.message : "Failed to save Mandi price entry.");
     } finally {
       setSaving(false);
     }
@@ -127,13 +132,9 @@ export function MandiPricesManager({
     setSeeding(true);
     try {
       const count = await seedInitialMandiPricesInFirebase(actor.email);
-      if (count > 0) {
-        onNotice(`Published ${count} regional APMC market rates into live Firestore /mandi_prices.`);
-      } else {
-        onNotice("Live Mandi prices collection is already populated.");
-      }
+      onNotice(`Successfully seeded ${count} regional APMC wholesale benchmark prices.`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to initialize mandi rates.");
+      onError(err instanceof Error ? err.message : "Failed to seed Mandi benchmarks.");
     } finally {
       setSeeding(false);
     }
@@ -143,42 +144,25 @@ export function MandiPricesManager({
     try {
       await deleteMandiPriceInFirebase(row, actor);
       setConfirmDeleteId(null);
-      onNotice(`Removed ${row.commodity} (${row.market}) from live mandi prices.`);
+      onNotice(`Removed mandi price record for ${row.commodity} (${row.market}).`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to delete mandi rate.");
+      onError(err instanceof Error ? err.message : "Failed to delete Mandi rate.");
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row gap-3 flex-1">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search commodity, APMC market, district..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[42px]"
-            />
-          </div>
-          <select
-            aria-label="Filter mandi rates by state"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[42px]"
-          >
-            {states.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EEF4EE] pb-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#0F1F14]">
+            APMC Mandi Wholesale Market Prices &amp; Trends
+          </h2>
+          <p className="text-xs sm:text-sm text-[#4B5E50]">
+            Manage live commodity wholesale rates, modal arrival prices, and regional agricultural market benchmarks.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {rates.length === 0 && (
             <button
               type="button"
@@ -201,291 +185,293 @@ export function MandiPricesManager({
         </div>
       </div>
 
-      {/* Add / Edit Form */}
       {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl border border-[#0f4c29]/30 bg-[#ffffff] p-5 space-y-4"
-        >
+        <div className="rounded-2xl border border-[#DCE8DC] bg-[#FAFDFA] p-6 space-y-4 shadow-sm">
           <div className="flex items-center justify-between border-b border-[#EEF4EE] pb-3">
-            <h2 className="font-display text-base font-bold text-[#0f4c29]">
-              {editingId ? "Edit Live Mandi Market Price" : "Publish New Commodity Rate"}
-            </h2>
+            <h3 className="font-display text-base font-bold text-[#0F1F14]">
+              {editingId ? "Edit Mandi Rate Entry" : "Publish New Mandi Rate Entry"}
+            </h3>
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#f5f9f6]"
-              aria-label="Close form"
+              className="p-1.5 rounded-lg text-[#5E7263] hover:bg-[#EAF5EC]"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Commodity</label>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Commodity Name *</label>
               <input
                 type="text"
                 required
-                placeholder="e.g., Paddy (Ponni)"
                 value={form.commodity}
                 onChange={(e) => setForm({ ...form, commodity: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
+                placeholder="e.g. Paddy (Ponni)"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Variety / Grade</label>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Variety / Grade</label>
               <input
                 type="text"
-                placeholder="e.g., ADT-43"
                 value={form.variety}
                 onChange={(e) => setForm({ ...form, variety: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
+                placeholder="e.g. ADT-43"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">State</label>
-              <input
-                type="text"
-                required
-                placeholder="Tamil Nadu"
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">State</label>
+              <select
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
-              />
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
+              >
+                <option value="Tamil Nadu">Tamil Nadu</option>
+                <option value="Karnataka">Karnataka</option>
+                <option value="Maharashtra">Maharashtra</option>
+                <option value="Andhra Pradesh">Andhra Pradesh</option>
+                <option value="Punjab">Punjab</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">District</label>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">District *</label>
               <input
                 type="text"
                 required
-                placeholder="Thanjavur"
                 value={form.district}
                 onChange={(e) => setForm({ ...form, district: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
+                placeholder="e.g. Thanjavur"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">APMC Market</label>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">APMC Market Name *</label>
               <input
                 type="text"
                 required
-                placeholder="Thanjavur APMC"
                 value={form.market}
                 onChange={(e) => setForm({ ...form, market: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
+                placeholder="e.g. Thanjavur APMC"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Min Rate (Rs.)</label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.minPrice}
-                onChange={(e) => setForm({ ...form, minPrice: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm font-mono tabular-nums min-h-[40px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Modal Rate (Rs.)</label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.modalPrice}
-                onChange={(e) => setForm({ ...form, modalPrice: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm font-mono tabular-nums min-h-[40px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Max Rate (Rs.)</label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.maxPrice}
-                onChange={(e) => setForm({ ...form, maxPrice: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm font-mono tabular-nums min-h-[40px]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Unit</label>
-              <input
-                type="text"
-                required
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Unit</label>
+              <select
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm min-h-[40px]"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
+              >
+                <option value="Quintal">Quintal (100 kg)</option>
+                <option value="Kg">Kg</option>
+                <option value="Ton">Metric Ton</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Min Price (₹)</label>
+              <input
+                type="number"
+                value={form.minPrice}
+                onChange={(e) => setForm({ ...form, minPrice: e.target.value })}
+                placeholder="2180"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#334155] mb-1">Trend</label>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Modal Price (₹) *</label>
+              <input
+                type="number"
+                required
+                value={form.modalPrice}
+                onChange={(e) => setForm({ ...form, modalPrice: e.target.value })}
+                placeholder="2340"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Max Price (₹)</label>
+              <input
+                type="number"
+                value={form.maxPrice}
+                onChange={(e) => setForm({ ...form, maxPrice: e.target.value })}
+                placeholder="2490"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F1F14] mb-1">Price Trend</label>
               <select
                 value={form.trend}
                 onChange={(e) => setForm({ ...form, trend: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[40px]"
+                className="w-full px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
               >
-                <option value="Up">Up</option>
+                <option value="Up">Up (Bullish)</option>
                 <option value="Steady">Steady</option>
-                <option value="Soft">Soft</option>
+                <option value="Down">Down (Bearish)</option>
               </select>
             </div>
-          </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-xl border border-[#CBD8CB] text-xs font-semibold text-[#475569] min-h-[40px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white text-xs font-semibold min-h-[40px]"
-            >
-              {saving ? "Syncing..." : editingId ? "Save Changes" : "Publish Live Rate"}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Data Table */}
-      <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#EEF4EE] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-[#0f4c29]" />
-            <h2 className="font-display text-base font-bold text-[#0f172a]">
-              Live Mandi Market Prices (<span className="font-mono tabular-nums">{filtered.length}</span>)
-            </h2>
-          </div>
-          <span className="text-xs text-[#475569]">
-            Firestore path: <span className="font-mono">/mandi_prices</span> · Updates reflect on Farmer portal immediately
-          </span>
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-sm font-medium text-[#334155]">
-              {rates.length === 0
-                ? "No live Mandi prices in Firestore yet."
-                : "No commodities match your current search or state filter."}
-            </p>
-            {rates.length === 0 && (
+            <div className="md:col-span-3 flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                disabled={seeding}
-                onClick={() => void handleSeedBenchmarks()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0f4c29] text-white text-xs font-semibold"
+                onClick={() => setShowForm(false)}
+                className="px-4 py-2.5 rounded-xl border border-[#CBD8CB] text-xs font-medium text-[#475569] min-h-[40px]"
               >
-                <Database className="w-4 h-4" />
-                <span>{seeding ? "Loading..." : "Seed Initial APMC Benchmarks"}</span>
+                Cancel
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[#f5f9f6] text-[#0f4c29] text-xs">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Commodity & Variety</th>
-                  <th className="px-4 py-3 font-semibold">Market & State</th>
-                  <th className="px-4 py-3 font-semibold text-right">Min (Rs.)</th>
-                  <th className="px-4 py-3 font-semibold text-right">Modal (Rs.)</th>
-                  <th className="px-4 py-3 font-semibold text-right">Max (Rs.)</th>
-                  <th className="px-4 py-3 font-semibold">Trend</th>
-                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EEF4EE]">
-                {filtered.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#f5f9f6]/70">
-                    <td className="px-4 py-2.5">
-                      <p className="font-semibold text-[#0f172a]">{row.commodity}</p>
-                      <p className="text-xs text-[#64748B]">
-                        {row.variety || "Standard"} · per {row.unit}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-[#334155]">
-                      <p className="font-medium">{row.market}</p>
-                      <p className="text-xs text-[#64748B]">
-                        {row.district}, {row.state}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#475569]">
-                      {row.minPrice.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-[#0f4c29]">
-                      {row.modalPrice.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#475569]">
-                      {row.maxPrice.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs font-semibold">
-                      <span
-                        className={
-                          row.trend === "Up"
-                            ? "text-[#16A34A]"
-                            : row.trend === "Soft"
-                            ? "text-[#D97706]"
-                            : "text-[#475569]"
-                        }
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2.5 rounded-xl bg-[#0f4c29] text-white text-xs font-semibold min-h-[40px]"
+              >
+                {saving ? "Saving..." : "Save Mandi Rate"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 text-[#5E7263] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search commodity, APMC market or district..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[40px]"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-[#5E7263]">State:</span>
+          <select
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-xs bg-white font-medium min-h-[40px]"
+          >
+            {states.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#DCE8DC] bg-white overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#EEF4EE] bg-[#F7FAF7] text-[#5E7263] font-semibold">
+                <th className="p-3.5">Commodity &amp; Variety</th>
+                <th className="p-3.5">Market Location</th>
+                <th className="p-3.5">Min (₹)</th>
+                <th className="p-3.5">Modal Price (₹)</th>
+                <th className="p-3.5">Max (₹)</th>
+                <th className="p-3.5">Trend</th>
+                <th className="p-3.5">Updated</th>
+                <th className="p-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EEF4EE] text-[#0F1F14]">
+              {filtered.map((row) => (
+                <tr key={row.id} className="hover:bg-[#FAFDFA] transition-colors">
+                  <td className="p-3.5">
+                    <p className="font-bold text-[#0F1F14]">{row.commodity}</p>
+                    <p className="text-[11px] text-[#5E7263]">Variety: {row.variety} · per {row.unit}</p>
+                  </td>
+                  <td className="p-3.5">
+                    <p className="font-semibold text-[#334438]">{row.market}</p>
+                    <p className="text-[11px] text-[#5E7263]">{row.district}, {row.state}</p>
+                  </td>
+                  <td className="p-3.5 font-mono">₹{row.minPrice.toLocaleString("en-IN")}</td>
+                  <td className="p-3.5 font-mono font-bold text-[#0f4c29]">₹{row.modalPrice.toLocaleString("en-IN")}</td>
+                  <td className="p-3.5 font-mono">₹{row.maxPrice.toLocaleString("en-IN")}</td>
+                  <td className="p-3.5">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                        row.trend === "Up"
+                          ? "bg-[#F0FDF4] text-[#166534]"
+                          : row.trend === "Down"
+                            ? "bg-[#FEF2F2] text-[#991B1B]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
+                      }`}
+                    >
+                      <TrendingUp className="w-3 h-3" />
+                      <span>{row.trend}</span>
+                    </span>
+                  </td>
+                  <td className="p-3.5 text-[11px] text-[#5E7263]">
+                    {row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : "Just now"}
+                  </td>
+                  <td className="p-3.5 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(row)}
+                        className="p-1.5 rounded-lg border border-[#DCE8DC] text-[#0f4c29] hover:bg-[#EFF7F0]"
+                        title="Edit rate"
+                        aria-label={`Edit ${row.commodity}`}
                       >
-                        {row.trend}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(row)}
-                          className="p-1.5 rounded-lg border border-[#DCE8DC] text-[#0f4c29] hover:bg-[#EFF7F0]"
-                          title="Edit rate"
-                          aria-label={`Edit ${row.commodity}`}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        {confirmDeleteId === row.id ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => void handleDelete(row)}
-                              className="px-2 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-semibold"
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="px-2 py-1 rounded-lg border border-[#CBD8CB] text-[11px] font-medium"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      {confirmDeleteId === row.id ? (
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteId(row.id)}
-                            className="p-1.5 rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
-                            title="Delete rate"
-                            aria-label={`Delete ${row.commodity}`}
+                            onClick={() => void handleDelete(row)}
+                            className="px-2 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-semibold"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            Confirm
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 rounded-lg border border-[#CBD8CB] text-[11px]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(row.id)}
+                          className="p-1.5 rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
+                          title="Delete rate"
+                          aria-label={`Delete ${row.commodity}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="p-12 text-center text-sm text-[#5E7263]">
+                    No mandi market price records found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

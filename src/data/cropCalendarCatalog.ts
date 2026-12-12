@@ -4,7 +4,7 @@ import type {
   DistrictCropMapping,
   StateCropMapping,
 } from "../types/marutham";
-import { CROP_IMAGES } from "./curatedAgriCatalog";
+import { CROP_IMAGES } from "./curatedAgriCatalog.ts";
 
 const VERIFIED_DATE = "2026-11-01";
 

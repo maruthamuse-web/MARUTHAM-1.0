@@ -373,6 +373,12 @@ export interface DatasetItem {
     | "failed"
     | "replaced";
   rowCount: number;
+  duplicateRowsSkipped?: number;
+  contentHash?: string;
+  source?: string;
+  sourceUrl?: string;
+  region?: string;
+  isActive?: boolean;
   schemaColumns: string[];
   previewRows: Array<Record<string, unknown>>;
   archiveEntries?: string[];
@@ -510,17 +516,76 @@ export interface SchemeImportBatchRecord {
   createdAt: string;
 }
 
+export type NotificationCategory =
+  | "general_announcement"
+  | "government_schemes"
+  | "weather_alerts"
+  | "crop_disease_alerts"
+  | "pest_weed_alerts"
+  | "marketplace_updates"
+  | "new_farming_resources"
+  | "crop_calendar_updates"
+  | "irrigation_alerts"
+  | "important_admin_messages"
+  | "community_updates"
+  // Legacy aliases retained for backwards compatibility
+  | "weather"
+  | "scheme"
+  | "crop_advisory"
+  | "market"
+  | "system";
+
+export type NotificationPriority = "normal" | "high" | "critical";
+
 export interface NotificationItem {
   id: string;
   targetUid: string;
   targetState: string;
   targetDistrict: string;
+  targetCrop?: string;
+  targetFarmerCategory?: string;
   title: string;
   message: string;
-  category: "weather" | "scheme" | "crop_advisory" | "market" | "system";
+  category: NotificationCategory;
+  priority?: NotificationPriority;
   actionPath: string;
+  relatedContentType?: string;
+  relatedContentId?: string;
+  createdByEmail?: string;
   readByUids: string[];
   createdAt: string;
+  isRead?: boolean;
+  isDeleted?: boolean;
+  readAt?: string | null;
+}
+
+export interface UserNotificationState {
+  id: string;
+  ownerUid: string;
+  notificationId: string;
+  isRead: boolean;
+  readAt: string | null;
+  isDeleted: boolean;
+  deletedAt: string | null;
+  updatedAt: string;
+}
+
+export interface NotificationPreference {
+  ownerUid: string;
+  nonEssentialEnabled: boolean;
+  marketplaceUpdatesEnabled: boolean;
+  disabledCategories: NotificationCategory[];
+  updatedAt: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  ownerUid: string;
+  endpoint: string;
+  permissionStatus: "default" | "granted" | "denied";
+  enabled: boolean;
+  deviceLabel?: string;
+  updatedAt: string;
 }
 
 export interface CropInfo {
@@ -564,9 +629,125 @@ export interface MarketplaceListing {
   sellerName: string;
   sellerContact: string;
   description: string;
+  imageUrl?: string;
   status: "active" | "sold" | "archived" | "flagged";
   createdAt: string;
   updatedAt?: string;
+}
+
+export type SellerVerificationStatus =
+  | "verified_authorized"
+  | "retailer_listed"
+  | "unverified";
+
+export type PriceStatus = "verified_price" | "check_retailer" | "unavailable";
+
+export type AvailabilityStatus =
+  | "in_stock"
+  | "low_stock"
+  | "out_of_stock"
+  | "check_retailer";
+
+export interface MarketplaceCategoryMeta {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  imageUrl: string;
+  displayOrder: number;
+  isActive: boolean;
+}
+
+export interface MarketplaceSeller {
+  id: string;
+  sellerName: string;
+  businessName: string;
+  officialWebsite: string;
+  verificationStatus: SellerVerificationStatus;
+  verificationEvidence: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  catalogSummary: string;
+  isActive: boolean;
+  lastVerifiedAt: string;
+}
+
+export interface ProductRetailerOffer {
+  retailerName: string;
+  sellerId: string;
+  currentPriceInr: number | null;
+  originalPriceInr: number | null;
+  discountPct: number | null;
+  priceStatus: PriceStatus;
+  availabilityStatus: AvailabilityStatus;
+  deliveryInfo: string;
+  purchaseUrl: string;
+  sourceNote: string;
+  lastCheckedAt: string;
+}
+
+export interface MarketplaceProduct {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  categorySlug: string;
+  categoryName: string;
+  shortDescription: string;
+  description: string;
+  images: string[];
+  specifications: Record<string, string>;
+  sellerId: string;
+  sellerName: string;
+  sellerVerificationStatus: SellerVerificationStatus;
+  sellerVerificationEvidence?: string;
+  purchaseUrl: string;
+  currentPriceInr: number | null;
+  originalPriceInr: number | null;
+  discountPct: number | null;
+  priceStatus: PriceStatus;
+  availabilityStatus: AvailabilityStatus;
+  deliveryInfo: string;
+  rating: number | null;
+  reviewCount: number | null;
+  ratingSource: string | null;
+  targetCrops: string[];
+  targetStates: string[];
+  soilTypes: string[];
+  farmingRequirements: string[];
+  seasonality: string[];
+  isBestSeller: boolean;
+  isTrending: boolean;
+  isTodayDeal: boolean;
+  safetyWarning?: string;
+  legalRestrictionNote?: string;
+  retailerOffers: ProductRetailerOffer[];
+  dataSourceLabel: string;
+  lastCheckedAt: string;
+  lastLinkStatus?: number | null;
+  status: "active" | "unavailable" | "archived";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketplaceReview {
+  id: string;
+  productId: string;
+  authorUid: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  body: string;
+  verifiedNote: string;
+  createdAt: string;
+}
+
+export interface MarketplaceCartItem {
+  productId: string;
+  quantity: number;
+  selectedRetailer: string;
+  purchaseUrl: string;
+  addedAt: string;
 }
 
 export interface AdminActivityLog {
@@ -708,6 +889,15 @@ export interface AiAssistantSuggestedLink {
   reason?: string;
 }
 
+export interface AiAttachmentMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: "image" | "document";
+  previewDataUrl?: string;
+}
+
 export interface AiAssistantMessageRecord {
   id: string;
   conversationId: string;
@@ -716,9 +906,14 @@ export interface AiAssistantMessageRecord {
   content: string;
   language?: PreferredLanguage;
   modelVersion?: string;
+  provider?: string;
   toolsUsed?: string[];
   citations?: string[];
   suggestedLinks?: AiAssistantSuggestedLink[];
+  attachments?: AiAttachmentMeta[];
+  latencyMs?: number;
+  tokenCount?: number;
+  editedAt?: string;
   feedback?: "helpful" | "needs_improvement" | null;
   createdAt: string;
 }
@@ -744,6 +939,19 @@ export interface AiFeedbackRecord {
   language: PreferredLanguage;
   toolsUsed: string[];
   createdAt: string;
+}
+
+export interface AiRuntimeConfig {
+  id: "runtime";
+  enabled: boolean;
+  primaryProvider: "gemini" | "openai_compatible";
+  primaryModel: string;
+  fallbackProvider: "none" | "gemini" | "openai_compatible";
+  fallbackModel: string;
+  rateLimitPerMinute: number;
+  systemGuidanceNote: string;
+  updatedByEmail: string;
+  updatedAt: string;
 }
 
 export interface TelemetryHistoryPoint {

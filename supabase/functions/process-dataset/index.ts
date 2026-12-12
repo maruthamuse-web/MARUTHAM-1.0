@@ -3,15 +3,15 @@
 // Never pretends an AI model has been trained automatically on upload.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { buildValidatedCorsHeaders } from "../_shared/cors.ts";
 
 Deno.serve(async (req: Request) => {
+  const cors = buildValidatedCorsHeaders(req, "POST, OPTIONS");
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", { status: cors.allowed ? 200 : 403, headers: cors.headers });
+  }
+  if (!cors.allowed) {
+    return new Response(JSON.stringify({ error: "Origin not permitted" }), { status: 403, headers: cors.headers });
   }
 
   try {
@@ -20,7 +20,7 @@ Deno.serve(async (req: Request) => {
     if (!supabaseUrl || !serviceRoleKey) {
       return new Response(
         JSON.stringify({ error: "Server configuration missing" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 500, headers: { ...cors.headers } }
       );
     }
 
@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
     if (!authHeader?.startsWith("Bearer ")) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
     if (authErr || !userData.user) {
       return new Response(JSON.stringify({ error: "Invalid token" }), {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
     if (!roleRow || !["admin", "super_admin"].includes(roleRow.role)) {
       return new Response(JSON.stringify({ error: "Administrator access required" }), {
         status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
     if (!datasetId) {
       return new Response(JSON.stringify({ error: "datasetId is required" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     if (dsErr || !dataset) {
       return new Response(JSON.stringify({ error: "Dataset not found" }), {
         status: 404,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
 
       return new Response(JSON.stringify({ error: "Storage download failed" }), {
         status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors.headers },
       });
     }
 
@@ -187,12 +187,12 @@ Deno.serve(async (req: Request) => {
         rowCount,
         detectedColumns,
       }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 200, headers: { ...cors.headers } }
     );
   } catch (err) {
     return new Response(
       JSON.stringify({ error: err instanceof Error ? err.message : "Processing failed" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 500, headers: { ...cors.headers } }
     );
   }
 });

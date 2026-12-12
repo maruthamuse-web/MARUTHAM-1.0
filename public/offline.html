@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14532D" />
+    <title>Offline — MARUTHAM Smart Agriculture</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: linear-gradient(180deg, #f7faf7 0%, #eaf5ec 100%);
+        color: #0f1f14;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 460px;
+        background: #ffffff;
+        border: 1px solid #d7e7d9;
+        border-radius: 20px;
+        padding: 28px 24px;
+        box-shadow: 0 18px 40px rgba(20, 83, 45, 0.08);
+        text-align: center;
+      }
+      .logo-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 68px;
+        height: 68px;
+        border-radius: 18px;
+        background: #ecfdf3;
+        border: 1px solid #bbf7d0;
+        margin-bottom: 16px;
+        overflow: hidden;
+      }
+      .logo-wrap img {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        display: block;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        line-height: 1.25;
+        color: #14532d;
+      }
+      p {
+        margin: 0 0 18px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #425949;
+      }
+      .tips {
+        text-align: left;
+        background: #f5faf6;
+        border: 1px solid #e0ebe0;
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 13px;
+        color: #2f4536;
+        margin-bottom: 20px;
+      }
+      .tips ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+      }
+      .tips li + li {
+        margin-top: 4px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      button,
+      a {
+        flex: 1 1 140px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        border: none;
+      }
+      .primary {
+        background: #14532d;
+        color: #ffffff;
+      }
+      .secondary {
+        background: #eff7f0;
+        color: #14532d;
+        border: 1px solid #cbd8cb;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <div class="logo-wrap">
+        <img src="./pwa-192x192.png" alt="MARUTHAM Logo" width="56" height="56" />
+      </div>
+      <h1>You are currently offline</h1>
+      <p>
+        MARUTHAM cannot reach the internet right now. Live weather forecasts, AI Crop Doctor answers, farmer community messages, and real-time mandi prices require an active internet connection.
+      </p>
+      <div class="tips">
+        <strong>While offline &amp; when reconnected:</strong>
+        <ul>
+          <li>Static app screens stay available without showing fake live data</li>
+          <li>This page reconnects automatically once Wi-Fi or mobile data returns</li>
+        </ul>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" onclick="window.location.reload()">Retry Connection</button>
+        <a href="./" class="secondary">Open Home</a>
+      </div>
+    </main>
+    <script>
+      window.addEventListener("online", function () {
+        window.location.replace("./");
+      });
+    </script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import { Calculator } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface CropNpkRequirement {
   nKgPerAcre: number;
@@ -18,6 +19,7 @@ const CROP_NPK: Record<string, CropNpkRequirement> = {
 };
 
 export function FertilizerCalculatorPage() {
+  const { t } = useLanguage();
   const [crop, setCrop] = useState("Paddy");
   const [acres, setAcres] = useState("2");
   const [soilLevel, setSoilLevel] = useState<"low" | "medium" | "high">("medium");
@@ -54,15 +56,15 @@ export function FertilizerCalculatorPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Smart Fertilizer Calculator"
-        subtitle="Calculate exact Urea, DAP, and Potash (MOP) quantities in kilograms and standard bags for your farm size."
+        title={t("fertilizer.title")}
+        subtitle={t("fertilizer.subtitle")}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
         <div className="md:col-span-5 rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-4">
           <div>
             <label htmlFor="fert-crop" className="block text-xs font-semibold text-[#0F1F14] mb-1">
-              Crop
+              {t("common.crop")}
             </label>
             <select
               id="fert-crop"
@@ -80,7 +82,7 @@ export function FertilizerCalculatorPage() {
 
           <div>
             <label htmlFor="fert-acres" className="block text-xs font-semibold text-[#0F1F14] mb-1">
-              Plot Area (Acres)
+              {t("common.acres")}
             </label>
             <input
               id="fert-acres"

@@ -17,9 +17,19 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
+import { PWAInstallButton } from "../../components/PWAInstallButton";
+import { SmartImage } from "../../components/SmartImage";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { ADDITIONAL_CALENDAR_CROPS } from "../../data/cropCalendarCatalog";
 import { CURATED_CROP_CATALOG } from "../../data/curatedAgriCatalog";
+import {
+  DEMO_CROP_ACTIVITIES,
+  DEMO_CROP_HISTORY,
+  DEMO_FARMER_CROPS,
+  DEMO_FARMER_PROFILE,
+  DEMO_FARM_PLOTS,
+} from "../../data/publicDemoData";
 import {
   CROP_GROWTH_STAGE_OPTIONS,
   FARMER_CATEGORY_OPTIONS,
@@ -82,6 +92,7 @@ export function MyFarmPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, updateFarmerProfile, resendVerificationEmail, reloadCurrentUser, logout } = useAuth();
+  const { availableLanguages, setLanguage, t } = useLanguage();
 
   const [crops, setCrops] = useState<FarmerCropRecord[]>([]);
   const [cropImages, setCropImages] = useState<CropImageRecord[]>([]);
@@ -173,7 +184,15 @@ export function MyFarmPage() {
 
   useEffect(() => {
     const unsubTemplates = subscribeCropCalendarTemplates(setTemplates);
-    if (!user || !user.emailVerified) {
+    if (!user) {
+      setCrops(DEMO_FARMER_CROPS);
+      setCropImages([]);
+      setCropActivities(DEMO_CROP_ACTIVITIES);
+      setCropHistory(DEMO_CROP_HISTORY);
+      setPlots(DEMO_FARM_PLOTS);
+      return () => unsubTemplates();
+    }
+    if (!user.emailVerified) {
       setCrops([]);
       setCropImages([]);
       setCropActivities([]);
@@ -234,6 +253,7 @@ export function MyFarmPage() {
         landOwnershipType: profileDraft.landOwnershipType,
         rationCardCategory: profileDraft.rationCardCategory,
       });
+      await setLanguage(profileDraft.preferredLanguage, { syncProfile: false });
       setEditingProfile(false);
       setNotice("Farm profile and location updated.");
     } catch (err) {
@@ -243,8 +263,37 @@ export function MyFarmPage() {
     }
   };
 
+  const isPublicDemo = !user;
+
   const handleCreateCrop = async (e: FormEvent) => {
     e.preventDefault();
+    if (isPublicDemo) {
+      const now = new Date().toISOString();
+      const simulatedCrop: FarmerCropRecord = {
+        id: `demo-crop-${Date.now()}`,
+        ownerUid: "public-demo",
+        farmId: "demo-farm-1",
+        cropName: cropForm.cropName,
+        variety: cropForm.variety,
+        areaAcres: Number(cropForm.areaAcres) || 1,
+        plantingDate: cropForm.plantingDate,
+        growthStage: cropForm.growthStage,
+        expectedHarvestDate: cropForm.expectedHarvestDate,
+        status: "active",
+        soilType: cropForm.soilType,
+        irrigationType: cropForm.irrigationType,
+        notes: cropForm.notes || "Simulated locally in Public Read-Only Demo Mode.",
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCrops((prev) => [simulatedCrop, ...prev]);
+      setShowAddCrop(false);
+      setInitialFiles([]);
+      setNotice(
+        `Simulated adding "${cropForm.cropName}" locally in Demo Mode (live database unchanged).`
+      );
+      return;
+    }
     if (!user || !user.emailVerified) {
       setError("Please sign in with a verified farmer account.");
       return;
@@ -290,6 +339,30 @@ export function MyFarmPage() {
   };
 
   const handleHarvestAndArchive = async (crop: FarmerCropRecord) => {
+    if (isPublicDemo) {
+      setCrops((prev) => prev.map((c) => (c.id === crop.id ? { ...c, status: "harvested", growthStage: "Harvested" } : c)));
+      setCropHistory((prev) => [
+        {
+          id: `demo-hist-${Date.now()}`,
+          ownerUid: "public-demo",
+          farmerCropId: crop.id,
+          cropName: crop.cropName,
+          variety: crop.variety,
+          state: DEMO_FARMER_PROFILE.state,
+          district: DEMO_FARMER_PROFILE.district,
+          areaAcres: crop.areaAcres,
+          plantingDate: crop.plantingDate,
+          harvestedDate: new Date().toISOString().slice(0, 10),
+          totalActivitiesCount: 10,
+          completedActivitiesCount: 9,
+          notes: "Simulated harvest archive in Demo Mode.",
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setNotice(`Simulated archiving "${crop.cropName}" locally in Demo Mode.`);
+      return;
+    }
     if (!user || !user.emailVerified) return;
     setArchivingCropId(crop.id);
     setError(null);
@@ -312,6 +385,21 @@ export function MyFarmPage() {
   const handleUpdateCropSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingCrop) return;
+    if (isPublicDemo) {
+      setCrops((prev) =>
+        prev.map((c) =>
+          c.id === editingCrop.id
+            ? {
+                ...editingCrop,
+                status: editingCrop.growthStage === "Harvested" ? "harvested" : "active",
+              }
+            : c
+        )
+      );
+      setEditingCrop(null);
+      setNotice("Simulated crop update locally in Demo Mode.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -336,6 +424,10 @@ export function MyFarmPage() {
 
   const handleQuickPhotoUpload = async (crop: FarmerCropRecord, files: FileList | null) => {
     if (!files || files.length === 0) return;
+    if (isPublicDemo) {
+      setNotice("Photo uploads are disabled in Public Read-Only Demo Mode. Sign in with a farmer account to store crop field images.");
+      return;
+    }
     setUploadingCropId(crop.id);
     setError(null);
     setNotice(null);
@@ -356,6 +448,30 @@ export function MyFarmPage() {
 
   const handleAddPlot = async (e: FormEvent) => {
     e.preventDefault();
+    if (isPublicDemo) {
+      setPlots((prev) => [
+        {
+          id: `demo-plot-${Date.now()}`,
+          ownerUid: "public-demo",
+          ...plotForm,
+          areaAcres: Number(plotForm.areaAcres) || 1,
+          notes: plotForm.notes || "Simulated locally in Public Demo Mode.",
+        },
+        ...prev,
+      ]);
+      setPlotForm({
+        plotName: "",
+        cropName: "",
+        areaAcres: "1.0",
+        sowingDate: new Date().toISOString().slice(0, 10),
+        soilType: "Clay Loam",
+        irrigationType: "Drip Irrigation",
+        stage: "Vegetative",
+        notes: "",
+      });
+      setNotice("Simulated plot added locally in Demo Mode (live database unchanged).");
+      return;
+    }
     if (!user || !user.emailVerified) return;
     setError(null);
     try {
@@ -385,10 +501,27 @@ export function MyFarmPage() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <PageHeader
-          title="My Farm Dashboard"
-          subtitle="Manage your farm location, active crops, growth stages, expected harvest dates, crop history, and multi-photo field gallery."
+          title={t("myFarm.title")}
+          subtitle={t("myFarm.subtitle")}
         />
-        {user && user.emailVerified && (
+        {isPublicDemo ? (
+          <div className="flex flex-wrap gap-2 self-start sm:self-center">
+            <button
+              type="button"
+              onClick={() => setShowAddCrop((s) => !s)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px]"
+            >
+              {showAddCrop ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>{showAddCrop ? t("common.cancel") : "Simulate Add Crop"}</span>
+            </button>
+            <Link
+              to="/sign-in"
+              className="inline-flex items-center px-4 py-2.5 rounded-xl border border-[#CBD8CB] hover:bg-[#EFF7F0] text-[#14532D] text-xs font-semibold min-h-[44px]"
+            >
+              {t("nav.signIn")}
+            </Link>
+          </div>
+        ) : user && user.emailVerified ? (
           <div className="flex flex-wrap gap-2 self-start sm:self-center">
             <button
               type="button"
@@ -396,7 +529,7 @@ export function MyFarmPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#CBD8CB] hover:bg-[#EFF7F0] text-[#14532D] text-xs font-semibold min-h-[44px]"
             >
               <Edit3 className="w-4 h-4" />
-              <span>{editingProfile ? "Close Profile Editor" : "Edit Farm Profile"}</span>
+              <span>{editingProfile ? t("common.close") : t("myFarm.editProfile")}</span>
             </button>
             <button
               type="button"
@@ -404,7 +537,7 @@ export function MyFarmPage() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px]"
             >
               {showAddCrop ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{showAddCrop ? "Cancel" : "Add New Crop"}</span>
+              <span>{showAddCrop ? t("common.cancel") : t("myFarm.addCrop")}</span>
             </button>
             <button
               type="button"
@@ -414,25 +547,23 @@ export function MyFarmPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold min-h-[44px]"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>{t("nav.signOut")}</span>
             </button>
           </div>
-        )}
+        ) : null}
       </div>
 
-      {!user ? (
-        <div className="rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-3 mb-6">
-          <h2 className="font-display text-lg font-bold text-[#14532D]">
-            Sign in to access your private My Farm Dashboard
-          </h2>
-          <p className="text-sm text-[#4B5E50]">
-            Your crop records, farm profile, and crop field photographs are stored securely under your own farmer account.
-          </p>
+      {isPublicDemo ? (
+        <div className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 mb-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-[#14532D]">
+          <div>
+            <strong>Read-Only Demo · Sample Farm Profile:</strong> Showing synthetic farm data for{" "}
+            <strong>{DEMO_FARMER_PROFILE.fullName}</strong> ({DEMO_FARMER_PROFILE.district}, {DEMO_FARMER_PROFILE.state}). Any additions or stage edits below run locally in your browser without writing to Firebase.
+          </div>
           <Link
             to="/sign-in"
-            className="inline-flex items-center px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px]"
+            className="shrink-0 inline-flex items-center px-4 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold"
           >
-            Farmer Sign In
+            Sign In for Live Farm
           </Link>
         </div>
       ) : !user.emailVerified ? (
@@ -499,14 +630,19 @@ export function MyFarmPage() {
       )}
 
       {/* Farmer Profile & Farm Location Summary */}
-      {user && (
+      {(user || isPublicDemo) && (
         <section className="rounded-2xl border border-[#DCE8DC] bg-white p-5 mb-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <p className="text-xs text-[#5E7263] font-medium">Farmer Profile</p>
-              <p className="font-display text-lg font-bold text-[#0F1F14] mt-0.5">{user.fullName}</p>
+              <p className="text-xs text-[#5E7263] font-medium">
+                {isPublicDemo ? "Sample Farm Profile (Demo)" : "Farmer Profile"}
+              </p>
+              <p className="font-display text-lg font-bold text-[#0F1F14] mt-0.5">
+                {user ? user.fullName : DEMO_FARMER_PROFILE.fullName}
+              </p>
               <p className="text-xs text-[#4B5E50]">
-                {user.preferredLanguage || "English"} · {user.farmingType || "Mixed Farming"}
+                {user ? user.preferredLanguage || "English" : "English"} ·{" "}
+                {user ? user.farmingType || "Mixed Farming" : DEMO_FARMER_PROFILE.farmingType}
               </p>
             </div>
             <div>
@@ -514,35 +650,41 @@ export function MyFarmPage() {
               <p className="font-semibold text-sm text-[#14532D] mt-0.5 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  {user.district && user.state
-                    ? `${user.district}, ${user.state}`
-                    : "Complete location in profile"}
+                  {user
+                    ? user.district && user.state
+                      ? `${user.district}, ${user.state}`
+                      : "Complete location in profile"
+                    : `${DEMO_FARMER_PROFILE.district}, ${DEMO_FARMER_PROFILE.state}`}
                 </span>
               </p>
               <p className="text-xs text-[#4B5E50]">
-                {user.taluk ? `${user.taluk} · ` : ""}
-                {user.village ? `${user.village} · ` : ""}
-                {user.agroClimaticZone || "Set district for agro-zone"}
+                {user
+                  ? `${user.taluk ? `${user.taluk} · ` : ""}${user.village ? `${user.village} · ` : ""}${user.agroClimaticZone || "Set district for agro-zone"}`
+                  : `${DEMO_FARMER_PROFILE.taluk} · ${DEMO_FARMER_PROFILE.agroClimaticZone}`}
               </p>
             </div>
             <div>
               <p className="text-xs text-[#5E7263] font-medium">Total Land & Active Crops</p>
               <p className="font-display text-2xl font-bold text-[#14532D] mt-0.5 font-mono tabular-nums">
-                {(user.farmSizeAcres || activeCropAcres).toFixed(2)} acres
+                {((user ? user.farmSizeAcres : DEMO_FARMER_PROFILE.farmSizeAcres) || activeCropAcres).toFixed(2)} acres
               </p>
               <p className="text-xs text-[#4B5E50]">
-                {user.landOwnershipType || "Owner"} · {activeCrops.length} active · {harvestedCrops.length} harvested
+                {(user ? user.landOwnershipType : DEMO_FARMER_PROFILE.landOwnershipType) || "Owner"} · {activeCrops.length} active · {harvestedCrops.length} harvested
               </p>
             </div>
             <div>
               <p className="text-xs text-[#5E7263] font-medium">Soil & Irrigation</p>
               <p className="text-sm font-semibold text-[#0F1F14] mt-0.5">
-                {user.soilType || "Optional"}
+                {(user ? user.soilType : DEMO_FARMER_PROFILE.soilType) || "Optional"}
               </p>
               <p className="text-xs text-[#4B5E50]">
-                {user.irrigationAvailability || "Specify irrigation"}
+                {(user ? user.irrigationAvailability : DEMO_FARMER_PROFILE.irrigationAvailability) || "Specify irrigation"}
               </p>
             </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-[#EEF4EE]">
+            <PWAInstallButton variant="card" />
           </div>
 
           {editingProfile && (
@@ -656,7 +798,7 @@ export function MyFarmPage() {
                   }
                   className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[44px]"
                 >
-                  {SUPPORTED_LANGUAGES.map((l) => (
+                  {(availableLanguages.length > 0 ? availableLanguages : SUPPORTED_LANGUAGES).map((l) => (
                     <option key={l.value} value={l.value}>
                       {l.nativeLabel}
                     </option>
@@ -711,7 +853,7 @@ export function MyFarmPage() {
                 disabled={saving}
                 className="px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold min-h-[42px]"
               >
-                {saving ? "Saving..." : "Save Farm Changes"}
+                {saving ? t("common.saving") : t("common.save")}
               </button>
             </form>
           )}
@@ -719,7 +861,7 @@ export function MyFarmPage() {
       )}
 
       {/* Add New Crop Form */}
-      {showAddCrop && user && user.emailVerified && (
+      {showAddCrop && (isPublicDemo || (user && user.emailVerified)) && (
         <form
           onSubmit={handleCreateCrop}
           className="mb-6 rounded-2xl border border-[#16A34A]/40 bg-white p-6 space-y-4"
@@ -894,7 +1036,7 @@ export function MyFarmPage() {
           }`}
         >
           <Sprout className="w-4 h-4" />
-          <span>My Active Crops ({activeCrops.length})</span>
+          <span>{t("myFarm.activeCropsTab")} ({activeCrops.length})</span>
         </button>
         <button
           type="button"
@@ -906,7 +1048,7 @@ export function MyFarmPage() {
           }`}
         >
           <History className="w-4 h-4" />
-          <span>Crop History ({Math.max(harvestedCrops.length, cropHistory.length)})</span>
+          <span>{t("myFarm.historyTab")} ({Math.max(harvestedCrops.length, cropHistory.length)})</span>
         </button>
         <button
           type="button"
@@ -918,7 +1060,7 @@ export function MyFarmPage() {
           }`}
         >
           <Tractor className="w-4 h-4" />
-          <span>Land Plots ({plots.length})</span>
+          <span>{t("myFarm.plotsTab")} ({plots.length})</span>
         </button>
       </div>
 
@@ -974,11 +1116,21 @@ export function MyFarmPage() {
                       <select
                         aria-label={`Update growth stage for ${crop.cropName}`}
                         value={crop.growthStage}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextStage = e.target.value as CropGrowthStage;
+                          if (isPublicDemo) {
+                            setCrops((prev) =>
+                              prev.map((c) =>
+                                c.id === crop.id ? { ...c, growthStage: nextStage } : c
+                              )
+                            );
+                            setNotice(`Simulated updating "${crop.cropName}" stage locally in Demo Mode.`);
+                            return;
+                          }
                           void updateFarmerCropInFirebase(crop, {
-                            growthStage: e.target.value as CropGrowthStage,
-                          })
-                        }
+                            growthStage: nextStage,
+                          });
+                        }}
                         className="px-3 py-1.5 rounded-xl border border-[#CBD8CB] text-xs font-semibold bg-white min-h-[38px]"
                       >
                         {CROP_GROWTH_STAGE_OPTIONS.map((st) => (
@@ -1007,7 +1159,14 @@ export function MyFarmPage() {
 
                       <button
                         type="button"
-                        onClick={() => void deleteFarmerCropFromFirebase(crop.id, photos)}
+                        onClick={() => {
+                          if (isPublicDemo) {
+                            setCrops((prev) => prev.filter((c) => c.id !== crop.id));
+                            setNotice(`Simulated removing "${crop.cropName}" locally in Demo Mode.`);
+                            return;
+                          }
+                          void deleteFarmerCropFromFirebase(crop.id, photos);
+                        }}
                         className="p-2 rounded-xl border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] min-h-[38px]"
                         aria-label={`Delete ${crop.cropName}`}
                       >
@@ -1141,11 +1300,11 @@ export function MyFarmPage() {
                             key={img.id}
                             className="relative group rounded-xl overflow-hidden border border-[#DCE8DC] bg-[#F7FAF7]"
                           >
-                            <a href={img.downloadUrl} target="_blank" rel="noopener noreferrer">
-                              <img
+                            <a href={img.downloadUrl} target="_blank" rel="noopener noreferrer" className="block h-28">
+                              <SmartImage
                                 src={img.downloadUrl}
                                 alt={img.caption || crop.cropName}
-                                referrerPolicy="no-referrer"
+                                fallbackTitle={crop.cropName}
                                 className="w-full h-28 object-cover"
                               />
                             </a>
@@ -1254,12 +1413,14 @@ export function MyFarmPage() {
       {/* Legacy Farm Plots Tab */}
       {tab === "plots" && (
         <div className="space-y-5">
-          {user && user.emailVerified && (
+          {(isPublicDemo || (user && user.emailVerified)) && (
             <form
               onSubmit={handleAddPlot}
               className="rounded-2xl border border-[#DCE8DC] bg-white p-5 space-y-3"
             >
-              <h3 className="font-display text-base font-bold text-[#14532D]">Register Land Plot</h3>
+              <h3 className="font-display text-base font-bold text-[#14532D]">
+                {isPublicDemo ? "Simulate Adding Land Plot" : "Register Land Plot"}
+              </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
@@ -1291,7 +1452,7 @@ export function MyFarmPage() {
                 type="submit"
                 className="px-4 py-2 rounded-xl bg-[#14532D] text-white text-xs font-semibold"
               >
-                Save Plot
+                {isPublicDemo ? "Simulate Save Plot" : "Save Plot"}
               </button>
             </form>
           )}
@@ -1308,7 +1469,14 @@ export function MyFarmPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void deleteFarmPlotFromFirebase(plot.id)}
+                  onClick={() => {
+                    if (isPublicDemo) {
+                      setPlots((prev) => prev.filter((p) => p.id !== plot.id));
+                      setNotice(`Simulated removing "${plot.plotName}" locally in Demo Mode.`);
+                      return;
+                    }
+                    void deleteFarmPlotFromFirebase(plot.id);
+                  }}
                   className="text-[#991B1B] p-1.5 self-start"
                   aria-label={`Remove ${plot.plotName}`}
                 >

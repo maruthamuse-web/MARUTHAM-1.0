@@ -2,14 +2,16 @@ import { ShieldAlert } from "lucide-react";
 import React from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 
 export function AdminRouteGuard({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
+  const { t } = useLanguage();
 
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center text-sm text-[#4B5E50]">
-        Verifying administrator permissions...
+        {t("common.pleaseWait")}
       </div>
     );
   }
@@ -26,24 +28,24 @@ export function AdminRouteGuard({ children }: { children: React.ReactNode }) {
             <ShieldAlert className="w-6 h-6" />
           </div>
           <h1 className="font-display text-2xl font-bold text-[#0F1F14]">
-            Administrator Access Required
+            {t("admin.loginTitle")}
           </h1>
           <p className="text-sm text-[#4B5E50] leading-relaxed">
-            You are signed in as <span className="font-semibold text-[#0F1F14]">{user.email}</span> with farmer permissions. Ordinary farmer accounts cannot access the administrator console.
+            {user.email} — {t("admin.loginSubtitle")}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link
               to="/"
               className="px-4 py-2.5 rounded-xl bg-[#14532D] text-white text-sm font-semibold min-h-[44px] flex items-center"
             >
-              Return to Farmer Homepage
+              {t("nav.home")}
             </Link>
             <button
               type="button"
               onClick={() => void logout()}
               className="px-4 py-2.5 rounded-xl border border-[#CBD8CB] text-sm font-semibold text-[#334438] min-h-[44px]"
             >
-              Sign Out
+              {t("nav.signOut")}
             </button>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { Bug, Database, Info, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { DatasetIntegrationBanner } from "../../components/DatasetIntegrationBanner";
 import { PageHeader } from "../../components/PageHeader";
+import { useLanguage } from "../../context/LanguageContext";
 import { CURATED_VERIFIED_DISEASES } from "../../data/curatedAgriCatalog";
 import { subscribeDiseases } from "../../services/firestoreService";
 import type { DiseaseInfo } from "../../types/marutham";
@@ -15,6 +15,7 @@ const SOURCE_FILTERS = [
 ] as const;
 
 export function PestLibraryPage() {
+  const { t: tr } = useLanguage();
   const [firestoreItems, setFirestoreItems] = useState<DiseaseInfo[]>([]);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("All");
@@ -75,8 +76,8 @@ export function PestLibraryPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Crop Disease & Pest Knowledge Library"
-        subtitle="Verified fungal, bacterial, viral, and insect pest references grounded in PlantVillage, IP102, and ICAR / KVK advisories."
+        title={tr("pestLibrary.title")}
+        subtitle={tr("pestLibrary.subtitle")}
       />
 
       <div className="mb-5 rounded-2xl border border-[#DCE8DC] bg-[#F4F9F4] p-4 flex items-start gap-3 text-xs text-[#334438]">
@@ -151,11 +152,11 @@ export function PestLibraryPage() {
 
       {loading && mergedItems.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
-          Loading pest &amp; disease library...
+          {tr("common.loading")}
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
-          No pest or disease records match your current search or dataset filter.
+          {tr("common.noData")}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -211,8 +212,6 @@ export function PestLibraryPage() {
           ))}
         </div>
       )}
-
-      <DatasetIntegrationBanner moduleName="Pest and Weed Library" />
     </div>
   );
 }

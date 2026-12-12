@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getDatabase, type Database } from "firebase/database";
 import { doc, getDocFromServer, getFirestore, Timestamp } from "firebase/firestore";
@@ -6,6 +7,26 @@ import { getStorage } from "firebase/storage";
 import firebaseConfig from "../../firebase-applet-config.json";
 
 export const app = initializeApp(firebaseConfig);
+
+const recaptchaSiteKey = (
+  ((import.meta as { env?: Record<string, string | undefined> })?.env?.VITE_FIREBASE_RECAPTCHA_SITE_KEY ||
+    (firebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey ||
+    "")
+).trim();
+
+export let appCheckInitialized = false;
+if (typeof window !== "undefined" && recaptchaSiteKey) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    appCheckInitialized = true;
+  } catch {
+    appCheckInitialized = false;
+  }
+}
+
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
@@ -20,7 +41,6 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIREBASE_STORAGE_BUCKET = firebaseConfig.storageBucket;
 export const FIREBASE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
-export const BOOTSTRAP_ADMIN_EMAIL = "maruthamuse@gmail.com";
 
 export enum OperationType {
   CREATE = "create",
@@ -106,8 +126,6 @@ export async function testConnection(): Promise<ConnectionStatusResult> {
     };
   }
 }
-
-void testConnection();
 
 export function timestampToIso(value: unknown): string {
   if (value instanceof Timestamp) {

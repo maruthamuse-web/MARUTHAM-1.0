@@ -23,18 +23,25 @@ service firebase.storage {
       allow read, write: if false;
     }
 
-    // Agricultural datasets (CSV, Excel, JSON, Images, ZIP archives up to 25 MB)
+    // Agricultural datasets (CSV, Excel, JSON, Images, PDF, ZIP archives up to 25 MB; blocks scripts/executables)
     match /datasets/{categorySlug}/{fileName} {
       allow read: if resource.contentType.matches('image/.*') || isVerifiedAdmin();
       allow create, update: if isVerifiedAdmin()
+        && request.resource.contentType != null
+        && !request.resource.contentType.matches('.*(javascript|html|executable|x-msdownload|x-sh|x-dosexec).*')
         && request.resource.size <= 25 * 1024 * 1024;
       allow delete: if isVerifiedAdmin();
     }
 
-    // Government scheme guideline PDFs and official documents
+    // Government scheme guideline PDFs and official images
     match /schemes/{fileName} {
       allow read: if true;
       allow create, update: if isVerifiedAdmin()
+        && request.resource.contentType != null
+        && (
+          request.resource.contentType == 'application/pdf'
+          || request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+        )
         && request.resource.size <= 25 * 1024 * 1024;
       allow delete: if isVerifiedAdmin();
     }

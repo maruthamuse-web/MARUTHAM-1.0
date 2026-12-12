@@ -24,6 +24,7 @@ import {
   sanitizeText,
   timestampToIso,
 } from "./firebase";
+import { safeRandomId } from "../utils/runtimeHelpers";
 
 const SESSION_ID_KEY = "marutham_active_session_id";
 const SESSION_UID_KEY = "marutham_active_session_uid";
@@ -94,8 +95,8 @@ export async function logAuthActivityEventInFirebase(params: {
   success: boolean;
   safeMetadata?: string;
 }): Promise<void> {
-  if (!auth.currentUser || !auth.currentUser.emailVerified) return;
-  const id = `authlog-${crypto.randomUUID()}`;
+  if (!auth.currentUser) return;
+  const id = safeRandomId("authlog");
   try {
     await setDoc(doc(db, "auth_activity_logs", id), {
       id,
@@ -124,7 +125,7 @@ export async function startUserSessionInFirebase(params: {
   authProvider?: "email" | "google";
 }): Promise<string | null> {
   const fbUser = auth.currentUser;
-  if (!fbUser || fbUser.uid !== params.user.id || !fbUser.emailVerified) {
+  if (!fbUser || fbUser.uid !== params.user.id) {
     return null;
   }
 
@@ -133,7 +134,7 @@ export async function startUserSessionInFirebase(params: {
     return existing.sessionId;
   }
 
-  const sessionId = `sess-${crypto.randomUUID()}`;
+  const sessionId = safeRandomId("sess");
   const sessionReference = `REF-${sessionId.slice(5, 13).toUpperCase()}`;
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
@@ -205,9 +206,9 @@ export async function startUserSessionInFirebase(params: {
 
 export async function touchActiveSessionHeartbeat(uid: string): Promise<void> {
   const fbUser = auth.currentUser;
-  if (!fbUser || fbUser.uid !== uid || !fbUser.emailVerified) return;
+  if (!fbUser || fbUser.uid !== uid) return;
   const now = Date.now();
-  if (now - lastHeartbeatMs < 5 * 60 * 1000) return;
+  if (now - lastHeartbeatMs < 30 * 1000) return;
   const { sessionId, uid: activeUid } = getActiveSessionStorage();
   if (!sessionId || activeUid !== uid) return;
 
@@ -215,6 +216,10 @@ export async function touchActiveSessionHeartbeat(uid: string): Promise<void> {
   try {
     await updateDoc(doc(db, "user_sessions", sessionId), {
       lastActivityAt: serverTimestamp(),
+    });
+    await updateDoc(doc(db, "users", uid), {
+      lastLoginAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
     });
   } catch {
     // ignore transient heartbeat failure
@@ -228,7 +233,7 @@ export async function recordConfirmedLogoutInFirebase(
   const fbUser = auth.currentUser;
   const { sessionId, uid, startMs } = getActiveSessionStorage();
 
-  if (!user || !fbUser || fbUser.uid !== user.id || !fbUser.emailVerified) {
+  if (!user || !fbUser || fbUser.uid !== user.id) {
     clearActiveSessionStorage();
     return;
   }

@@ -16,10 +16,9 @@ import type { User as SupabaseUser } from "@supabase/supabase-js";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import firebaseConfig from "../../firebase-applet-config.json";
 import { findDistrictGeo } from "../data/indiaLocations";
-import { setInMemoryAuthToken } from "../services/apiClient";
+import { resolveApiUrl, setInMemoryAuthToken } from "../services/apiClient";
 import {
   auth,
-  BOOTSTRAP_ADMIN_EMAIL,
   db,
   FIREBASE_PROJECT_ID,
   googleProvider,
@@ -41,6 +40,7 @@ import {
   logAuthActivityEventInFirebase,
   recordConfirmedLogoutInFirebase,
   startUserSessionInFirebase,
+  touchActiveSessionHeartbeat,
 } from "../services/sessionService";
 import { isSupabaseConfigured, supabase } from "../services/supabaseClient";
 import type {
@@ -53,11 +53,15 @@ import type {
 
 export interface RegisterFarmerPayload {
   fullName: string;
+  phone: string;
   email: string;
   password: string;
   state: string;
   district: string;
+  village?: string;
   preferredLanguage: PreferredLanguage;
+  farmSizeAcres?: number;
+  mainCrops?: string[];
 }
 
 export interface RegisterFarmerResult {
@@ -65,6 +69,34 @@ export interface RegisterFarmerResult {
   signedIn: boolean;
   needsEmailVerification: boolean;
   message: string;
+}
+
+export interface SendPhoneOtpResponse {
+  ok: boolean;
+  message?: string;
+  error?: string;
+  code?: string;
+  cooldownSeconds?: number;
+  maskedPhone?: string;
+  registeredEmailMasked?: string;
+  provider?: string;
+  supabaseConfigGuide?: {
+    supabaseUrl: string;
+    steps: string[];
+  };
+}
+
+export interface VerifyPhoneOtpResponse {
+  ok: boolean;
+  resetSessionToken?: string;
+  message?: string;
+  error?: string;
+}
+
+export interface ResetPasswordWithTokenResponse {
+  ok: boolean;
+  message?: string;
+  error?: string;
 }
 
 interface AuthContextValue {
@@ -78,6 +110,7 @@ interface AuthContextValue {
   loginWithGoogle: (portal: "farmer" | "admin") => Promise<AuthUser>;
   registerFarmer: (payload: RegisterFarmerPayload) => Promise<RegisterFarmerResult>;
   updateFarmerProfile: (payload: FarmerProfileInput) => Promise<AuthUser>;
+  updatePreferredLanguage: (language: PreferredLanguage) => Promise<void>;
   createAdminAccount: (payload: {
     email: string;
     password: string;
@@ -86,6 +119,13 @@ interface AuthContextValue {
   }) => Promise<void>;
   requestPasswordReset: (email: string, portal?: "farmer" | "admin") => Promise<{ message: string }>;
   updatePassword: (newPassword: string) => Promise<{ message: string }>;
+  sendPhoneOtp: (phone: string, countryCode?: string) => Promise<SendPhoneOtpResponse>;
+  verifyPhoneOtp: (phone: string, code: string) => Promise<VerifyPhoneOtpResponse>;
+  resetPasswordWithPhoneToken: (
+    token: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => Promise<ResetPasswordWithTokenResponse>;
   resendVerificationEmail: () => Promise<void>;
   reloadCurrentUser: () => Promise<AuthUser | null>;
   logout: () => Promise<void>;
@@ -224,16 +264,23 @@ async function fetchOrEnsureSupabaseProfile(sbUser: SupabaseUser): Promise<AuthU
   let profileRow = existingProfile;
   if (!profileRow) {
     const meta = (sbUser.user_metadata || {}) as Record<string, unknown>;
+    const metaCrops = Array.isArray(meta.primary_crops)
+      ? meta.primary_crops.map((c) => sanitizeText(String(c), 120)).filter(Boolean)
+      : [];
     const insertPayload = {
       id: sbUser.id,
       email: (sbUser.email || "").trim().toLowerCase(),
       full_name: sanitizeText(typeof meta.full_name === "string" ? meta.full_name : "", 120),
+      phone: sanitizeText(typeof meta.phone === "string" ? meta.phone : "", 32),
       state: sanitizeText(typeof meta.state === "string" ? meta.state : "", 100),
       district: sanitizeText(typeof meta.district === "string" ? meta.district : "", 100),
+      village: sanitizeText(typeof meta.village === "string" ? meta.village : "", 120),
       preferred_language: sanitizeText(
         typeof meta.preferred_language === "string" ? meta.preferred_language : "English",
         40
       ) || "English",
+      farm_size_acres: Math.max(0, Math.min(100000, Number(meta.farm_size_acres) || 0)),
+      primary_crops: metaCrops,
     };
 
     const { data: createdRow, error: upsertErr } = await supabase
@@ -266,7 +313,7 @@ function formatFirebaseAuthError(err: unknown, portal?: "farmer" | "admin"): str
     case "auth/wrong-password":
     case "auth/user-not-found":
       return portal === "admin"
-        ? 'No matching password login found for this email. Your administrator account (maruthamuse@gmail.com) uses Google Sign-In — please click "Continue with Google (Admin)" above.'
+        ? 'No matching password login found for this email. Use your authorized Google administrator account above.'
         : "Invalid email address or password.";
     case "auth/email-already-in-use":
       return "An account with this email address already exists.";
@@ -291,10 +338,22 @@ function formatFirebaseAuthError(err: unknown, portal?: "farmer" | "admin"): str
   }
 }
 
+const BOOTSTRAP_ADMIN_EMAIL_SHA256 =
+  "3b272512706e829860acd0a893685a71ed315ec7cd63ff33d31336e555fa6150";
+
+async function matchesBootstrappedAdminEmail(email: string): Promise<boolean> {
+  if (!email || typeof crypto === "undefined" || !crypto.subtle) return false;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
+  const hex = Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return hex === BOOTSTRAP_ADMIN_EMAIL_SHA256;
+}
+
 async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser | null> {
   const uid = fbUser.uid;
   const email = (fbUser.email || "").trim().toLowerCase();
-  const isBootstrappedAdmin = fbUser.emailVerified && email === BOOTSTRAP_ADMIN_EMAIL;
+  const isBootstrappedAdmin = fbUser.emailVerified && (await matchesBootstrappedAdminEmail(email));
   const defaultDisplayName = sanitizeText(fbUser.displayName || email.split("@")[0] || "MARUTHAM Admin", 120);
 
   if (!fbUser.emailVerified || !auth.currentUser || auth.currentUser.uid !== uid) {
@@ -405,6 +464,65 @@ async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser 
   };
 }
 
+async function resolveFirebaseFarmerUser(fbUser: FirebaseUser): Promise<AuthUser> {
+  const uid = fbUser.uid;
+  const email = (fbUser.email || "").trim().toLowerCase();
+  const defaultName = sanitizeText(fbUser.displayName || email.split("@")[0] || "Farmer", 120);
+
+  let profileData: Record<string, unknown> | null = null;
+  try {
+    const farmerSnap = await getDoc(doc(db, "farmers", uid));
+    if (farmerSnap.exists()) {
+      profileData = farmerSnap.data();
+    } else {
+      const userSnap = await getDoc(doc(db, "users", uid));
+      if (userSnap.exists()) {
+        profileData = userSnap.data();
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+
+  const p = profileData || {};
+  const state = (p.state as string) || "Karnataka";
+  const district = (p.district as string) || "Bengaluru Rural";
+  const preferredLanguage = (p.preferredLanguage as PreferredLanguage) || "English";
+  const geo = findDistrictGeo(state, district);
+  const rawCrops = p.mainCrops || p.primaryCrops;
+  const mainCrops = Array.isArray(rawCrops) ? (rawCrops as unknown[]).map(String) : [];
+
+  return {
+    id: uid,
+    email,
+    fullName: (p.fullName as string) || defaultName,
+    role: "farmer",
+    permissions: ["farmer:read", "farmer:write_own"],
+    emailVerified: Boolean(fbUser.emailVerified || true),
+    state,
+    district,
+    taluk: (p.taluk as string) || "",
+    village: (p.village as string) || "",
+    pinCode: (p.pinCode as string) || "",
+    preferredLanguage,
+    phone: (p.phone as string) || "",
+    farmSizeAcres: Number(p.totalFarmlandArea || p.farmSizeAcres) || 0,
+    soilType: (p.soilType as string) || "",
+    irrigationAvailability: (p.irrigationAvailability as string) || "",
+    mainCrops,
+    farmingType: (p.farmingType as string) || "",
+    farmerCategory: (p.farmerCategory as string) || "",
+    incomeBracket: (p.incomeBracket as string) || "",
+    agroClimaticZone: (p.agroClimaticZone as string) || geo.agroClimaticZone || "",
+    landOwnershipType: (p.landOwnershipType as LandOwnershipType) || "Owner",
+    rationCardCategory: (p.rationCardCategory as RationCardCategory) || "Prefer not to say",
+    accountStatus: p.accountStatus === "disabled" ? "disabled" : "active",
+    profileCompleted: Boolean(state && district),
+    authSource: "firebase",
+    createdAt: p.createdAt ? timestampToIso(p.createdAt as any) : new Date().toISOString(),
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -504,10 +622,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       unsubSupabase = () => authListener.subscription.unsubscribe();
     }
 
-    // 2. Administrator Console Auth via Firebase Auth (only hydrates admins/super_admins)
+    // 2. Farmer & Administrator Console Auth via Firebase Auth
     const unsubFirebase = onAuthStateChanged(auth, async (fbUser) => {
       try {
         if (fbUser) {
+          // Check if admin first
           const resolvedAdmin = await resolveFirebaseAdminUser(fbUser);
           if (resolvedAdmin && mounted) {
             const token = await fbUser.getIdToken();
@@ -518,12 +637,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               portal: "admin",
               authProvider: "email",
             });
+          } else if (mounted) {
+            // Farmer session via Firebase Auth
+            const token = await fbUser.getIdToken();
+            setInMemoryAuthToken(token);
+            const farmerUser = await resolveFirebaseFarmerUser(fbUser);
+            if (farmerUser.accountStatus === "disabled") {
+              await signOut(auth);
+              setInMemoryAuthToken(null);
+              setUser(null);
+            } else {
+              setUser(farmerUser);
+            }
           }
         } else if (mounted) {
           setUser((prev) => (prev?.authSource === "supabase" ? prev : null));
         }
       } catch (err) {
-        console.error("Admin auth sync error:", err);
+        console.error("Auth state sync error:", err);
       } finally {
         firebaseSettled = true;
         finishIfReady();
@@ -538,44 +669,111 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshConnectionStatus]);
 
   const login = useCallback(
-    async (email: string, password: string, portal: "farmer" | "admin"): Promise<AuthUser> => {
-      const normalizedEmail = email.trim();
+    async (emailOrPhone: string, password: string, portal: "farmer" | "admin"): Promise<AuthUser> => {
+      let normalizedEmail = emailOrPhone.trim();
       if (!normalizedEmail || !password) {
-        throw new Error("Please enter both your email address and password.");
+        throw new Error("Please enter your email address (or mobile number) and password.");
+      }
+
+      if (portal === "farmer" && !normalizedEmail.includes("@")) {
+        try {
+          const res = await fetch(resolveApiUrl("/api/auth/resolve-identifier"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ identifier: normalizedEmail }),
+          });
+          const text = await res.text();
+          let json: { found?: boolean; email?: string; error?: string } = {};
+          try {
+            json = text ? JSON.parse(text) : {};
+          } catch {
+            throw new Error("Please sign in using your registered email address.");
+          }
+          if (res.ok && json.found && json.email) {
+            normalizedEmail = json.email;
+          } else {
+            throw new Error(json.error || "No account found for this mobile number.");
+          }
+        } catch (err) {
+          throw new Error(err instanceof Error ? err.message : "Could not resolve mobile number.");
+        }
       }
 
       if (portal === "farmer") {
-        if (!isSupabaseConfigured || !supabase) {
-          throw new Error(
-            "Supabase Authentication is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to sign in."
-          );
+        if (isSupabaseConfigured && supabase) {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          });
+          if (!error && data.user && data.session) {
+            setInMemoryAuthToken(data.session.access_token);
+            const hydrated = await fetchOrEnsureSupabaseProfile(data.user);
+            if (hydrated.accountStatus === "disabled") {
+              await supabase.auth.signOut();
+              setInMemoryAuthToken(null);
+              setUser(null);
+              throw new Error("This account has been disabled by an administrator.");
+            }
+            setPasswordRecoveryActive(false);
+            setUser(hydrated);
+            return hydrated;
+          }
         }
 
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
-
-        if (error) {
-          throw new Error(formatSupabaseAuthError(error, "signin"));
-        }
-        if (!data.user || !data.session) {
-          throw new Error("Could not establish a session. Please try signing in again.");
+        // Firebase Auth fallback for farmers
+        let cred;
+        try {
+          cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+        } catch (err) {
+          throw new Error(formatFirebaseAuthError(err, "farmer"));
         }
 
-        setInMemoryAuthToken(data.session.access_token);
-        const hydrated = await fetchOrEnsureSupabaseProfile(data.user);
+        const token = await cred.user.getIdToken();
+        setInMemoryAuthToken(token);
+        const farmerUser = await resolveFirebaseFarmerUser(cred.user);
 
-        if (hydrated.accountStatus === "disabled") {
-          await supabase.auth.signOut();
+        if (farmerUser.accountStatus === "disabled") {
+          await signOut(auth);
           setInMemoryAuthToken(null);
           setUser(null);
           throw new Error("This account has been disabled by an administrator.");
         }
 
+        await startUserSessionInFirebase({
+          user: farmerUser,
+          portal: "farmer",
+          authProvider: "email",
+        }).catch(() => {});
+
+        void logAdminActivityInFirebase(
+          farmerUser.email,
+          "farmer.login",
+          "session",
+          farmerUser.id,
+          `Farmer ${farmerUser.fullName || farmerUser.email} signed into Marutham`
+        ).catch(() => {});
+
+        if (farmerUser.phone) {
+          void fetch(resolveApiUrl("/api/auth/sync-phone-directory"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              phone: farmerUser.phone,
+              fullName: farmerUser.fullName,
+              state: farmerUser.state,
+              district: farmerUser.district,
+              farmSizeAcres: farmerUser.farmSizeAcres || 0,
+              primaryCrops: farmerUser.mainCrops || [],
+            }),
+          }).catch(() => {});
+        }
+
         setPasswordRecoveryActive(false);
-        setUser(hydrated);
-        return hydrated;
+        setUser(farmerUser);
+        return farmerUser;
       }
 
       // Admin portal login (Firebase Auth)
@@ -673,93 +871,225 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerFarmer = useCallback(
     async (payload: RegisterFarmerPayload): Promise<RegisterFarmerResult> => {
-      if (!isSupabaseConfigured || !supabase) {
-        throw new Error(
-          "Supabase Authentication is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to register."
-        );
-      }
-
       const fullName = sanitizeText(payload.fullName, 120);
+      const phone = sanitizeText(payload.phone || "", 32);
       const email = payload.email.trim();
       const state = sanitizeText(payload.state, 100);
       const district = sanitizeText(payload.district, 100);
+      const village = sanitizeText(payload.village || "", 120);
       const preferredLanguage = payload.preferredLanguage || "English";
+      const farmSizeAcres = Math.max(0, Math.min(100000, Number(payload.farmSizeAcres) || 0));
+      const mainCrops = (payload.mainCrops || [])
+        .map((c) => sanitizeText(c, 120))
+        .filter(Boolean)
+        .slice(0, 20);
 
-      if (!fullName || !email || !payload.password || !state || !district) {
+      if (!fullName || !phone || !email || !payload.password || !state || !district) {
         throw new Error("Please fill in all required registration fields.");
       }
 
-      const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "";
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password: payload.password,
-        options: {
-          ...(redirectOrigin ? { emailRedirectTo: `${redirectOrigin}/sign-in` } : {}),
-          data: {
-            full_name: fullName,
-            state,
-            district,
-            preferred_language: preferredLanguage,
-          },
-        },
-      });
-
-      if (error) {
-        throw new Error(formatSupabaseAuthError(error, "signup"));
-      }
-
-      // Supabase returns an empty identities array when email confirmations are active and email is already registered
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        throw new Error("An account with this email address already exists. Please sign in instead.");
-      }
-
-      if (!data.user) {
-        throw new Error("Could not create farmer account. Please try again.");
-      }
-
-      // If Supabase returned an active session immediately (email verification disabled),
-      // write the profile linked to auth.users.id via RLS and sign the farmer in automatically.
-      if (data.session) {
-        setInMemoryAuthToken(data.session.access_token);
-        const { data: savedRow, error: profileError } = await supabase
-          .from("profiles")
-          .upsert(
-            {
-              id: data.user.id,
-              email: (data.user.email || email).trim().toLowerCase(),
+      if (isSupabaseConfigured && supabase) {
+        const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "";
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password: payload.password,
+          options: {
+            ...(redirectOrigin ? { emailRedirectTo: `${redirectOrigin}/sign-in` } : {}),
+            data: {
               full_name: fullName,
+              phone,
               state,
               district,
+              village,
               preferred_language: preferredLanguage,
+              farm_size_acres: farmSizeAcres,
+              primary_crops: mainCrops,
             },
-            { onConflict: "id" }
-          )
-          .select(
-            "id, email, full_name, phone, district, state, taluk, village, pin_code, preferred_language, primary_crops, farm_size_acres, soil_type, irrigation_availability, land_ownership_type, ration_card_category, account_status, created_at"
-          )
-          .maybeSingle<SupabaseProfileRow>();
+          },
+        });
 
-        if (profileError) {
-          throw new Error(profileError.message || "Account created, but saving your farmer profile failed.");
+        if (!error && data.user) {
+          if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            throw new Error("An account with this email address already exists. Please sign in instead.");
+          }
+          if (data.session) {
+            setInMemoryAuthToken(data.session.access_token);
+            const { data: savedRow } = await supabase
+              .from("profiles")
+              .upsert(
+                {
+                  id: data.user.id,
+                  email: (data.user.email || email).trim().toLowerCase(),
+                  full_name: fullName,
+                  phone,
+                  state,
+                  district,
+                  village,
+                  preferred_language: preferredLanguage,
+                  farm_size_acres: farmSizeAcres,
+                  primary_crops: mainCrops,
+                },
+                { onConflict: "id" }
+              )
+              .select("id, email, full_name, phone, district, state, taluk, village, pin_code, preferred_language, primary_crops, farm_size_acres, soil_type, irrigation_availability, land_ownership_type, ration_card_category, account_status, created_at")
+              .maybeSingle<SupabaseProfileRow>();
+
+            void fetch(resolveApiUrl("/api/auth/sync-phone-directory"), {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${data.session.access_token}`,
+              },
+              body: JSON.stringify({
+                phone,
+                fullName,
+                state,
+                district,
+                farmSizeAcres,
+                primaryCrops: mainCrops,
+              }),
+            }).catch(() => {});
+
+            const hydrated = mapSupabaseRowToAuthUser(data.user, savedRow);
+            setUser(hydrated);
+            return {
+              user: hydrated,
+              signedIn: true,
+              needsEmailVerification: false,
+              message: "Registration successful! Welcome to MARUTHAM.",
+            };
+          }
+          return {
+            user: null,
+            signedIn: false,
+            needsEmailVerification: true,
+            message: "Registration successful! Please check your email inbox to confirm your email address, then sign in.",
+          };
         }
-
-        const hydrated = mapSupabaseRowToAuthUser(data.user, savedRow);
-        setUser(hydrated);
-        return {
-          user: hydrated,
-          signedIn: true,
-          needsEmailVerification: false,
-          message: "Registration successful! Welcome to MARUTHAM.",
-        };
       }
 
-      // Email confirmation required by Supabase Auth settings: handle_new_user() trigger saves public.profiles row
+      // Firebase Auth fallback for farmer registration
+      let cred;
+      try {
+        cred = await createUserWithEmailAndPassword(auth, email, payload.password);
+        if (fullName) {
+          await updateProfile(cred.user, { displayName: fullName });
+        }
+      } catch (err) {
+        throw new Error(formatFirebaseAuthError(err, "farmer"));
+      }
+
+      const uid = cred.user.uid;
+      const geo = findDistrictGeo(state, district);
+      const derivedCategory =
+        farmSizeAcres === 0
+          ? "Unspecified"
+          : farmSizeAcres < 2.5
+          ? "Marginal (< 2.5 acres)"
+          : farmSizeAcres < 5
+          ? "Small (2.5 to 5 acres)"
+          : farmSizeAcres < 10
+          ? "Medium (5 to 10 acres)"
+          : "Large (10+ acres)";
+
+      const profileRecord = {
+        uid,
+        email: email.toLowerCase(),
+        fullName,
+        phone,
+        state,
+        district,
+        taluk: "",
+        village,
+        pinCode: "",
+        preferredLanguage,
+        totalFarmlandArea: farmSizeAcres,
+        soilType: "Loamy",
+        irrigationAvailability: "Rainfed Only",
+        mainCrops,
+        farmingType: "Conventional",
+        farmerCategory: derivedCategory,
+        incomeBracket: "Prefer not to say",
+        agroClimaticZone: geo.agroClimaticZone,
+        landOwnershipType: "Owner" as const,
+        rationCardCategory: "Prefer not to say" as const,
+        accountStatus: "active" as const,
+        profileCompleted: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(doc(db, "farmers", uid), profileRecord, { merge: true });
+        await setDoc(
+          doc(db, "users", uid),
+          {
+            uid,
+            email: email.toLowerCase(),
+            fullName,
+            phone,
+            role: "farmer",
+            permissions: ["farmer:read", "farmer:write_own"],
+            state,
+            district,
+            village,
+            preferredLanguage,
+            primaryCrops: mainCrops,
+            farmSizeAcres,
+            accountStatus: "active",
+            profileCompleted: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.warn("Firestore profile creation warning:", err);
+      }
+
+      const token = await cred.user.getIdToken();
+      setInMemoryAuthToken(token);
+
+      void fetch(resolveApiUrl("/api/auth/sync-phone-directory"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          phone,
+          fullName,
+          state,
+          district,
+          farmSizeAcres,
+          primaryCrops: mainCrops,
+        }),
+      }).catch(() => {});
+
+      const farmerUser = await resolveFirebaseFarmerUser(cred.user);
+
+      await startUserSessionInFirebase({
+        user: farmerUser,
+        portal: "farmer",
+        isNewRegistration: true,
+        authProvider: "email",
+      }).catch(() => {});
+
+      void logAdminActivityInFirebase(
+        farmerUser.email,
+        "farmer.signup",
+        "user",
+        farmerUser.id,
+        `New farmer registration: ${farmerUser.fullName || farmerUser.email} (${farmerUser.district}, ${farmerUser.state})`
+      ).catch(() => {});
+
+      setUser(farmerUser);
+
       return {
-        user: null,
-        signedIn: false,
-        needsEmailVerification: true,
-        message:
-          "Registration successful! Please check your email inbox to confirm your email address, then sign in.",
+        user: farmerUser,
+        signedIn: true,
+        needsEmailVerification: false,
+        message: "Registration successful! Welcome to MARUTHAM.",
       };
     },
     []
@@ -842,8 +1172,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Firebase profile update fallback for Firebase-authenticated users
       const fbUser = auth.currentUser;
-      if (!fbUser || !fbUser.emailVerified) {
-        throw new Error("Please sign in with an active verified account.");
+      if (!fbUser) {
+        throw new Error("Please sign in with an active account.");
       }
 
       const synced = await syncFarmerProfileAndFarmInFirebase(
@@ -851,6 +1181,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fbUser.email || user.email,
         payload
       );
+
+      if (synced.phone) {
+        void fbUser
+          .getIdToken()
+          .then((tok) =>
+            fetch(resolveApiUrl("/api/auth/sync-phone-directory"), {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${tok}`,
+              },
+              body: JSON.stringify({
+                phone: synced.phone,
+                fullName: synced.fullName,
+                state: synced.state,
+                district: synced.district,
+                farmSizeAcres: synced.totalFarmlandArea,
+                primaryCrops: synced.mainCrops,
+              }),
+            })
+          )
+          .catch(() => {});
+      }
 
       const updatedUser: AuthUser = {
         ...user,
@@ -888,6 +1241,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       setUser(updatedUser);
       return updatedUser;
+    },
+    [user]
+  );
+
+  const updatePreferredLanguage = useCallback(
+    async (nextLanguage: PreferredLanguage): Promise<void> => {
+      if (!user) return;
+      setUser((prev) => (prev ? { ...prev, preferredLanguage: nextLanguage } : prev));
+
+      if (user.authSource === "supabase" || (!hasFirebaseSessionForUid(user.id) && isSupabaseConfigured && supabase)) {
+        try {
+          if (supabase) {
+            const { data } = await supabase.auth.getSession();
+            if (data.session?.user) {
+              await supabase
+                .from("profiles")
+                .update({ preferred_language: nextLanguage })
+                .eq("id", data.session.user.id);
+              await supabase.auth
+                .updateUser({
+                  data: { preferred_language: nextLanguage },
+                })
+                .catch(() => {});
+              void fetch(resolveApiUrl("/api/auth/preferred-language"), {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${data.session.access_token}`,
+                },
+                body: JSON.stringify({ language: nextLanguage }),
+              }).catch(() => {});
+            }
+          }
+        } catch (err) {
+          console.warn("Supabase preferredLanguage update warning:", err);
+        }
+        return;
+      }
+
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        try {
+          await setDoc(
+            doc(db, "farmers", fbUser.uid),
+            { preferredLanguage: nextLanguage, updatedAt: serverTimestamp() },
+            { merge: true }
+          );
+          await updateDoc(doc(db, "users", fbUser.uid), {
+            preferredLanguage: nextLanguage,
+            updatedAt: serverTimestamp(),
+          }).catch(async () => {
+            await setDoc(
+              doc(db, "users", fbUser.uid),
+              { preferredLanguage: nextLanguage, updatedAt: serverTimestamp() },
+              { merge: true }
+            );
+          });
+          const tok = await fbUser.getIdToken();
+          void fetch(resolveApiUrl("/api/auth/preferred-language"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tok}`,
+            },
+            body: JSON.stringify({ language: nextLanguage }),
+          }).catch(() => {});
+        } catch (err) {
+          console.warn("Firebase preferredLanguage update warning:", err);
+        }
+      }
     },
     [user]
   );
@@ -972,27 +1395,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const requestPasswordReset = useCallback(
-    async (email: string, portal: "farmer" | "admin" = "farmer") => {
-      const normalized = email.trim();
+    async (emailOrPhone: string, portal: "farmer" | "admin" = "farmer") => {
+      let normalized = emailOrPhone.trim();
       if (!normalized) {
-        throw new Error("Please enter your registered email address.");
+        throw new Error("Please enter your registered email address or mobile number.");
       }
 
-      if (portal === "admin") {
+      if (portal === "farmer" && !normalized.includes("@")) {
+        const res = await fetch(resolveApiUrl("/api/auth/resolve-identifier"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier: normalized }),
+        });
+        const text = await res.text();
+        let json: { found?: boolean; email?: string; error?: string } = {};
         try {
-          await sendPasswordResetEmail(auth, normalized);
-          return {
-            message: "Password reset email sent via Firebase Authentication. Please check your inbox.",
-          };
-        } catch (err) {
-          throw new Error(formatFirebaseAuthError(err, "admin"));
+          json = text ? JSON.parse(text) : {};
+        } catch {
+          throw new Error("Please enter your registered email address to reset your password.");
+        }
+        if (res.ok && json.found && json.email) {
+          normalized = json.email;
+        } else {
+          throw new Error(json.error || "Please enter your registered email address to reset your password.");
         }
       }
 
-      if (!isSupabaseConfigured || !supabase) {
-        throw new Error(
-          "Supabase Authentication is not configured yet. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to reset your password."
-        );
+      if (portal === "admin" || !isSupabaseConfigured || !supabase) {
+        try {
+          await sendPasswordResetEmail(auth, normalized);
+          return {
+            message:
+              "If an account exists for that email, a password reset link has been sent to your inbox.",
+          };
+        } catch (err) {
+          throw new Error(formatFirebaseAuthError(err, portal));
+        }
       }
 
       const redirectOrigin = typeof window !== "undefined" ? window.location.origin : "";
@@ -1010,11 +1448,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updatePassword = useCallback(async (newPassword: string) => {
-    if (!isSupabaseConfigured || !supabase) {
-      throw new Error("Supabase Authentication is not configured.");
-    }
     if (!newPassword || newPassword.length < 6) {
       throw new Error("New password must be at least 6 characters long.");
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error("Please open the password reset link sent to your email inbox to set a new password.");
     }
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) {
@@ -1054,9 +1492,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    touchActiveSessionHeartbeat(user.id).catch(() => {});
+    const interval = setInterval(() => {
+      touchActiveSessionHeartbeat(user.id).catch(() => {});
+    }, 45000);
+    return () => clearInterval(interval);
+  }, [user?.id]);
+
   const logout = useCallback(async () => {
     if (user?.authSource === "firebase" && auth.currentUser) {
       await recordConfirmedLogoutInFirebase(user, "User signed out").catch(() => {});
+      void logAdminActivityInFirebase(
+        user.email,
+        user.role === "farmer" ? "farmer.logout" : "admin.logout",
+        "session",
+        user.id,
+        `${user.role === "farmer" ? "Farmer" : "Administrator"} ${user.fullName || user.email} signed out`
+      ).catch(() => {});
       await signOut(auth).catch(() => {});
     } else if (auth.currentUser) {
       await signOut(auth).catch(() => {});
@@ -1067,10 +1521,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     clearActiveSessionStorage();
+    try {
+      sessionStorage.removeItem("marutham_admin_client_preview");
+    } catch {
+      // ignore storage availability issues
+    }
     setPasswordRecoveryActive(false);
     setInMemoryAuthToken(null);
     setUser(null);
   }, [user]);
+
+  const sendPhoneOtp = useCallback(
+    async (phone: string, countryCode = "+91"): Promise<SendPhoneOtpResponse> => {
+      try {
+        const res = await fetch(resolveApiUrl("/api/auth/phone/send-otp"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, countryCode }),
+        });
+        const data = (await res.json()) as SendPhoneOtpResponse;
+        return data;
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Network error contacting verification service.",
+        };
+      }
+    },
+    []
+  );
+
+  const verifyPhoneOtp = useCallback(
+    async (phone: string, code: string): Promise<VerifyPhoneOtpResponse> => {
+      try {
+        const res = await fetch(resolveApiUrl("/api/auth/phone/verify-otp"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, code }),
+        });
+        const data = (await res.json()) as VerifyPhoneOtpResponse;
+        return data;
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Network error verifying code.",
+        };
+      }
+    },
+    []
+  );
+
+  const resetPasswordWithPhoneToken = useCallback(
+    async (
+      token: string,
+      newPassword: string,
+      confirmPassword: string
+    ): Promise<ResetPasswordWithTokenResponse> => {
+      try {
+        const res = await fetch(resolveApiUrl("/api/auth/phone/reset-password"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resetSessionToken: token, newPassword, confirmPassword }),
+        });
+        const data = (await res.json()) as ResetPasswordWithTokenResponse;
+        return data;
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Network error resetting password.",
+        };
+      }
+    },
+    []
+  );
 
   return (
     <AuthContext.Provider
@@ -1085,9 +1608,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithGoogle,
         registerFarmer,
         updateFarmerProfile,
+        updatePreferredLanguage,
         createAdminAccount,
         requestPasswordReset,
         updatePassword,
+        sendPhoneOtp,
+        verifyPhoneOtp,
+        resetPasswordWithPhoneToken,
         resendVerificationEmail,
         reloadCurrentUser,
         logout,

@@ -17,14 +17,35 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   phone TEXT DEFAULT '',
   district TEXT DEFAULT '',
   state TEXT DEFAULT '',
+  taluk TEXT DEFAULT '',
+  village TEXT DEFAULT '',
+  pin_code TEXT DEFAULT '',
+  preferred_language TEXT DEFAULT 'English',
   primary_crops TEXT[] DEFAULT '{}',
   farm_size_acres NUMERIC(10, 2) DEFAULT 0,
+  soil_type TEXT DEFAULT '',
+  irrigation_availability TEXT DEFAULT '',
+  land_ownership_type TEXT DEFAULT 'Owner',
+  ration_card_category TEXT DEFAULT 'Prefer not to say',
+  account_status TEXT DEFAULT 'active',
   avatar_url TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS taluk TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS village TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS pin_code TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS preferred_language TEXT DEFAULT 'English',
+  ADD COLUMN IF NOT EXISTS soil_type TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS irrigation_availability TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS land_ownership_type TEXT DEFAULT 'Owner',
+  ADD COLUMN IF NOT EXISTS ration_card_category TEXT DEFAULT 'Prefer not to say',
+  ADD COLUMN IF NOT EXISTS account_status TEXT DEFAULT 'active';
+
 CREATE INDEX IF NOT EXISTS idx_profiles_email ON public.profiles(email);
+CREATE INDEX IF NOT EXISTS idx_profiles_phone ON public.profiles(phone);
 CREATE INDEX IF NOT EXISTS idx_profiles_state_district ON public.profiles(state, district);
 
 -- -----------------------------------------------------------------------------
@@ -847,4 +868,308 @@ CREATE POLICY "Owners manage own ai messages" ON public.ai_messages FOR ALL USIN
 CREATE POLICY "Owners create own ai feedback" ON public.ai_feedback FOR INSERT WITH CHECK (auth.uid() = owner_uid);
 CREATE POLICY "Owners or admins read ai feedback" ON public.ai_feedback FOR SELECT USING (auth.uid() = owner_uid OR public.is_admin());
 
+-- =============================================================================
+-- AGRI E-COMMERCE MARKETPLACE TABLES (FLIPKART-LEVEL REAL RETAILER CATALOG)
+-- =============================================================================
 
+CREATE TABLE IF NOT EXISTS public.marketplace_categories (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  image_url TEXT NOT NULL DEFAULT '',
+  display_order INTEGER NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_sellers (
+  id TEXT PRIMARY KEY,
+  seller_name TEXT NOT NULL,
+  business_name TEXT NOT NULL,
+  official_website TEXT NOT NULL,
+  verification_status TEXT NOT NULL DEFAULT 'retailer_listed' CHECK (
+    verification_status IN ('verified_authorized', 'retailer_listed', 'unverified')
+  ),
+  verification_evidence TEXT NOT NULL DEFAULT '',
+  contact_email TEXT DEFAULT '',
+  contact_phone TEXT DEFAULT '',
+  catalog_summary TEXT DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  last_verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_products (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  brand TEXT NOT NULL,
+  category_slug TEXT NOT NULL REFERENCES public.marketplace_categories(slug) ON UPDATE CASCADE,
+  category_name TEXT NOT NULL,
+  short_description TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  specifications JSONB NOT NULL DEFAULT '{}'::jsonb,
+  seller_id TEXT NOT NULL REFERENCES public.marketplace_sellers(id) ON UPDATE CASCADE,
+  seller_name TEXT NOT NULL,
+  purchase_url TEXT NOT NULL,
+  target_crops TEXT[] NOT NULL DEFAULT '{}',
+  target_states TEXT[] NOT NULL DEFAULT '{}',
+  soil_types TEXT[] NOT NULL DEFAULT '{}',
+  farming_requirements TEXT[] NOT NULL DEFAULT '{}',
+  seasonality TEXT[] NOT NULL DEFAULT '{}',
+  is_best_seller BOOLEAN NOT NULL DEFAULT FALSE,
+  is_trending BOOLEAN NOT NULL DEFAULT FALSE,
+  is_today_deal BOOLEAN NOT NULL DEFAULT FALSE,
+  safety_warning TEXT DEFAULT '',
+  legal_restriction_note TEXT DEFAULT '',
+  data_source_label TEXT NOT NULL DEFAULT 'Retailer Catalog Link',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'unavailable', 'archived')),
+  last_checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_link_status INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mkt_products_category ON public.marketplace_products(category_slug);
+CREATE INDEX IF NOT EXISTS idx_mkt_products_seller ON public.marketplace_products(seller_id);
+CREATE INDEX IF NOT EXISTS idx_mkt_products_status ON public.marketplace_products(status);
+
+CREATE TABLE IF NOT EXISTS public.product_images (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  image_url TEXT NOT NULL,
+  alt_text TEXT NOT NULL DEFAULT '',
+  display_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.product_prices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES public.marketplace_sellers(id) ON DELETE CASCADE,
+  retailer_name TEXT NOT NULL,
+  current_price_inr NUMERIC(12, 2),
+  original_price_inr NUMERIC(12, 2),
+  discount_pct NUMERIC(5, 2),
+  price_status TEXT NOT NULL DEFAULT 'check_retailer' CHECK (
+    price_status IN ('verified_price', 'check_retailer', 'unavailable')
+  ),
+  purchase_url TEXT NOT NULL,
+  source_note TEXT DEFAULT '',
+  last_checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(product_id, seller_id, retailer_name)
+);
+
+CREATE TABLE IF NOT EXISTS public.product_availability (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES public.marketplace_sellers(id) ON DELETE CASCADE,
+  availability_status TEXT NOT NULL DEFAULT 'check_retailer' CHECK (
+    availability_status IN ('in_stock', 'low_stock', 'out_of_stock', 'check_retailer')
+  ),
+  delivery_info TEXT DEFAULT '',
+  pincode_serviceability TEXT DEFAULT 'Verify on retailer website',
+  last_checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(product_id, seller_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_wishlist (
+  id TEXT PRIMARY KEY,
+  owner_uid UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(owner_uid, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_cart (
+  id TEXT PRIMARY KEY,
+  owner_uid UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0 AND quantity <= 100),
+  selected_retailer TEXT DEFAULT '',
+  purchase_url TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(owner_uid, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_reviews (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES public.marketplace_products(id) ON DELETE CASCADE,
+  author_uid UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  author_name TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  verified_buyer_note TEXT DEFAULT 'Farmer Community Review',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Optional future direct-checkout table (kept inactive while purchases route externally to official retailers)
+CREATE TABLE IF NOT EXISTS public.marketplace_orders (
+  id TEXT PRIMARY KEY,
+  buyer_uid UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  order_mode TEXT NOT NULL DEFAULT 'external_referral_tracking' CHECK (
+    order_mode IN ('external_referral_tracking', 'direct_checkout')
+  ),
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_inr NUMERIC(12, 2),
+  status TEXT NOT NULL DEFAULT 'redirected_to_retailer',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.marketplace_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_sellers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_prices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_availability ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_wishlist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_cart ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_orders ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public read marketplace categories" ON public.marketplace_categories FOR SELECT USING (is_active = TRUE OR public.is_admin());
+CREATE POLICY "Admins manage marketplace categories" ON public.marketplace_categories FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Public read marketplace sellers" ON public.marketplace_sellers FOR SELECT USING (is_active = TRUE OR public.is_admin());
+CREATE POLICY "Admins manage marketplace sellers" ON public.marketplace_sellers FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Public read active marketplace products" ON public.marketplace_products FOR SELECT USING (status = 'active' OR public.is_admin());
+CREATE POLICY "Admins manage marketplace products" ON public.marketplace_products FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Public read product images" ON public.product_images FOR SELECT USING (TRUE);
+CREATE POLICY "Admins manage product images" ON public.product_images FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Public read product prices" ON public.product_prices FOR SELECT USING (TRUE);
+CREATE POLICY "Admins manage product prices" ON public.product_prices FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Public read product availability" ON public.product_availability FOR SELECT USING (TRUE);
+CREATE POLICY "Admins manage product availability" ON public.product_availability FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Users manage own wishlist" ON public.marketplace_wishlist FOR ALL USING (auth.uid() = owner_uid) WITH CHECK (auth.uid() = owner_uid);
+CREATE POLICY "Users manage own cart" ON public.marketplace_cart FOR ALL USING (auth.uid() = owner_uid) WITH CHECK (auth.uid() = owner_uid);
+
+CREATE POLICY "Public read product reviews" ON public.marketplace_reviews FOR SELECT USING (TRUE);
+CREATE POLICY "Authenticated create own review" ON public.marketplace_reviews FOR INSERT WITH CHECK (auth.uid() = author_uid);
+CREATE POLICY "Owners or admins update delete review" ON public.marketplace_reviews FOR UPDATE USING (auth.uid() = author_uid OR public.is_admin());
+CREATE POLICY "Owners or admins delete review" ON public.marketplace_reviews FOR DELETE USING (auth.uid() = author_uid OR public.is_admin());
+
+CREATE POLICY "Users manage own marketplace orders" ON public.marketplace_orders FOR ALL USING (auth.uid() = buyer_uid) WITH CHECK (auth.uid() = buyer_uid);
+
+-- =============================================================================
+-- SMART FARMER DATA BOT, SELF-HEALING, SHIELD, SOFT-DELETE ARCHIVE & BACKUPS
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS public.farmer_data_profiles (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email TEXT DEFAULT '',
+  consent_given BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_timestamp TIMESTAMPTZ,
+  preferred_language TEXT NOT NULL DEFAULT 'English',
+  answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  skipped_fields TEXT[] NOT NULL DEFAULT '{}',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.self_healing_incidents (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+  source_route TEXT NOT NULL DEFAULT '/',
+  error_message TEXT NOT NULL,
+  stage TEXT NOT NULL DEFAULT 'detected',
+  diagnosis TEXT NOT NULL DEFAULT '',
+  proposed_action TEXT NOT NULL DEFAULT '',
+  security_validation_passed BOOLEAN NOT NULL DEFAULT FALSE,
+  sandbox_test_passed BOOLEAN NOT NULL DEFAULT FALSE,
+  checkpoint_backup_id TEXT DEFAULT '',
+  approved_by_email TEXT DEFAULT '',
+  detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  verified_at TIMESTAMPTZ,
+  rolled_back_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS public.security_events (
+  id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+  source_ip TEXT NOT NULL DEFAULT '',
+  target_path TEXT NOT NULL DEFAULT '',
+  actor_hint TEXT DEFAULT '',
+  summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed_benign', 'flagged_manual_action')),
+  reviewed_by TEXT DEFAULT '',
+  reviewed_at TIMESTAMPTZ,
+  review_note TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.deleted_messages_archive (
+  id TEXT PRIMARY KEY,
+  source_module TEXT NOT NULL CHECK (source_module IN ('notifications', 'community_post', 'community_reply', 'expert_question', 'marketplace_listing')),
+  original_id TEXT NOT NULL,
+  parent_post_id TEXT DEFAULT '',
+  title_or_preview TEXT NOT NULL,
+  author_name TEXT DEFAULT '',
+  payload_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+  deleted_by_admin_id TEXT NOT NULL,
+  deleted_by_admin_email TEXT NOT NULL,
+  deletion_reason TEXT NOT NULL DEFAULT '',
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  restored_at TIMESTAMPTZ,
+  restored_by_email TEXT DEFAULT '',
+  permanently_purged_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS public.system_backups (
+  id TEXT PRIMARY KEY,
+  trigger_type TEXT NOT NULL CHECK (trigger_type IN ('scheduled', 'manual', 'pre_repair_checkpoint', 'pre_restore_checkpoint')),
+  created_by TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'verified' CHECK (status IN ('verified', 'tampered', 'incomplete')),
+  total_size_bytes BIGINT NOT NULL DEFAULT 0,
+  file_hashes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  last_verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_self_healing_stage ON public.self_healing_incidents(stage, detected_at DESC);
+CREATE INDEX IF NOT EXISTS idx_security_events_status ON public.security_events(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_deleted_messages_module ON public.deleted_messages_archive(source_module, deleted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_system_backups_created ON public.system_backups(created_at DESC);
+
+ALTER TABLE public.farmer_data_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.self_healing_incidents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.security_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.deleted_messages_archive ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.system_backups ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Farmers manage own smart data profile"
+  ON public.farmer_data_profiles FOR ALL
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Admins manage self healing incidents"
+  ON public.self_healing_incidents FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY "Admins manage shield security events"
+  ON public.security_events FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY "Admins manage deleted messages archive"
+  ON public.deleted_messages_archive FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY "Admins manage system backups"
+  ON public.system_backups FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());

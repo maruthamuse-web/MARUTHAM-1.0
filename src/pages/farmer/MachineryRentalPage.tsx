@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { getDistrictsForState, INDIAN_STATES } from "../../data/indiaLocations";
 import {
   createMachineryBookingInFirebase,
@@ -37,6 +38,7 @@ const MACHINERY_CATEGORIES: MachineryListing["category"][] = [
 
 export function MachineryRentalPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [listings, setListings] = useState<MachineryListing[]>([]);
   const [bookings, setBookings] = useState<MachineryBooking[]>([]);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -183,8 +185,8 @@ export function MachineryRentalPage() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <PageHeader
-          title="Farm Machinery & Custom Hiring Hub"
-          subtitle="Discover tractors, harvesters, seed drills, and sprayers offered by local CHCs and farmers, estimate rental cost, and track booking requests."
+          title={t("machinery.title")}
+          subtitle={t("machinery.subtitle")}
         />
         <button
           type="button"
@@ -192,7 +194,7 @@ export function MachineryRentalPage() {
           className="self-start sm:self-center inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white text-sm font-semibold min-h-[44px] whitespace-nowrap"
         >
           {showCreateForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          <span>{showCreateForm ? "Close Form" : "List Machinery for Rent"}</span>
+          <span>{showCreateForm ? t("common.close") : t("common.add")}</span>
         </button>
       </div>
 
@@ -211,7 +213,7 @@ export function MachineryRentalPage() {
           </div>
           {(!user || !user.emailVerified) && (
             <Link to="/farmer-auth" className="text-xs font-semibold underline text-[#14532D]">
-              Sign In
+              {t("nav.signIn")}
             </Link>
           )}
         </div>
@@ -275,7 +277,7 @@ export function MachineryRentalPage() {
               onChange={(e) => setForm({ ...form, district: e.target.value })}
               className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[44px]"
             >
-              <option value="">Select District</option>
+              <option value="">{t("common.district")}</option>
               {districtOptions.map((d) => (
                 <option key={d.name} value={d.name}>
                   {d.name}
@@ -320,7 +322,7 @@ export function MachineryRentalPage() {
             disabled={submitting}
             className="px-5 py-2.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white text-sm font-semibold min-h-[44px]"
           >
-            {submitting ? "Publishing..." : "Publish Rental Listing"}
+            {submitting ? t("common.saving") : t("common.submit")}
           </button>
         </form>
       )}
@@ -347,7 +349,7 @@ export function MachineryRentalPage() {
               onClick={() => setBookingModal((b) => ({ ...b, listing: null }))}
               className="text-xs font-semibold text-[#14532D] underline"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -420,9 +422,10 @@ export function MachineryRentalPage() {
           <select
             value={stateFilter}
             onChange={(e) => setStateFilter(e.target.value)}
+            aria-label={t("common.state")}
             className="px-3 py-2.5 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[44px]"
           >
-            <option value="All">All States / UTs</option>
+            <option value="All">{t("common.all")} · {t("common.state")}</option>
             {INDIAN_STATES.map((st) => (
               <option key={st} value={st}>
                 {st}
@@ -443,7 +446,7 @@ export function MachineryRentalPage() {
                   : "bg-[#F4F9F4] text-[#334438] hover:bg-[#EAF5EC]"
               }`}
             >
-              {cat}
+              {cat === "All" ? t("common.all") : cat}
             </button>
           ))}
         </div>
@@ -452,7 +455,7 @@ export function MachineryRentalPage() {
       {/* Equipment Directory */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50] mb-8">
-          No farm machinery listings match the current filters. Verified farmers and Custom Hiring Centers can list equipment above.
+          {t("common.noData")}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">

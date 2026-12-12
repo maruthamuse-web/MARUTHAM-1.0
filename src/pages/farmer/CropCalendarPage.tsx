@@ -17,8 +17,6 @@ import {
   MapPin,
   Plus,
   RefreshCw,
-  ShieldAlert,
-  Sprout,
   Sun,
   Trash2,
   Wind,
@@ -26,9 +24,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { DatasetIntegrationBanner } from "../../components/DatasetIntegrationBanner";
+import { DynamicStateCropCalendar } from "../../components/farmer/DynamicStateCropCalendar";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import {
   ADDITIONAL_CALENDAR_CROPS,
   ALL_STATE_CROP_MAPPINGS,
@@ -36,6 +35,7 @@ import {
   DISTRICT_CROP_MAPPINGS,
 } from "../../data/cropCalendarCatalog";
 import { CURATED_CROP_CATALOG } from "../../data/curatedAgriCatalog";
+import { DEMO_FARMER_CROPS, DEMO_FARMER_REMINDERS } from "../../data/publicDemoData";
 import {
   findDistrictGeo,
   getDistrictsForState,
@@ -50,6 +50,7 @@ import {
   buildScheduleForCrop,
   computeCropGrowthProgress,
   evaluateWeatherImpactOnActivities,
+  generateRemindersFromActivities,
   getTodayIsoDate,
   isSameCropName,
 } from "../../services/calendarScheduleEngine";
@@ -75,6 +76,7 @@ import {
   subscribeCropCatalog,
   subscribeFarmerCrops,
 } from "../../services/personalizedFirestoreService";
+import { cacheOfflineRecords, readOfflineCachedRecords } from "../../services/offlineDb";
 import type {
   ActivityPriority,
   CalendarActivityCategory,
@@ -159,8 +161,9 @@ function getLangCode(lang?: PreferredLanguage): "en" | "kn" | "hi" | "ta" | "as"
 
 export function CropCalendarPage() {
   const { user } = useAuth();
-  const t = useMemo(() => getTranslations(user?.preferredLanguage), [user?.preferredLanguage]);
-  const langCode = useMemo(() => getLangCode(user?.preferredLanguage), [user?.preferredLanguage]);
+  const { language, overrides, t: tr } = useLanguage();
+  const t = useMemo(() => getTranslations(language, overrides), [language, overrides]);
+  const langCode = useMemo(() => getLangCode(language), [language]);
   const todayIso = useMemo(() => getTodayIsoDate(), []);
 
   // Location & seasonal context auto-loaded from saved farmer profile
@@ -201,17 +204,34 @@ export function CropCalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Automatic crop scheduler form
-  const [scheduleForm, setScheduleForm] = useState({
-    cropName: "Ragi (Finger Millet)",
-    state: "Karnataka",
-    district: "Mandya",
-    sowingDate: todayIso,
-    areaAcres: "1.5",
-    soilType: INDIAN_SOIL_TYPES[1],
-    irrigationType: IRRIGATION_AVAILABILITY_OPTIONS[5],
-    variety: "",
-    notes: "",
+  // Automatic crop scheduler form — initialized from user profile / state mapping (never hardcoded to Karnataka)
+  const [scheduleForm, setScheduleForm] = useState(() => {
+    const initState = user?.state && INDIAN_STATES.includes(user.state) ? user.state : "Karnataka";
+    const initDistrict = user?.district || getDistrictsForState(initState)[0]?.name || "Mandya";
+    const initStateMap =
+      ALL_STATE_CROP_MAPPINGS.find((s) => s.state.toLowerCase() === initState.toLowerCase()) ||
+      ALL_STATE_CROP_MAPPINGS[0];
+    const initDistMap = DISTRICT_CROP_MAPPINGS.find(
+      (d) =>
+        d.state.toLowerCase() === initState.toLowerCase() &&
+        d.district.toLowerCase() === initDistrict.toLowerCase()
+    );
+    const defaultCrop =
+      user?.mainCrops?.[0] ||
+      initDistMap?.suitableCrops[0] ||
+      initStateMap?.crops[0] ||
+      "Paddy (Rice)";
+    return {
+      cropName: defaultCrop,
+      state: initState,
+      district: initDistrict,
+      sowingDate: todayIso,
+      areaAcres: "1.5",
+      soilType: user?.soilType || INDIAN_SOIL_TYPES[1],
+      irrigationType: user?.irrigationAvailability || IRRIGATION_AVAILABILITY_OPTIONS[5],
+      variety: "",
+      notes: "",
+    };
   });
 
   // Custom reminder form
@@ -234,13 +254,25 @@ export function CropCalendarPage() {
         ? user.district
         : districts[0]?.name || "";
     setSelectedDistrict(distName);
+    const stMap = ALL_STATE_CROP_MAPPINGS.find(
+      (s) => s.state.toLowerCase() === user.state?.toLowerCase()
+    );
+    const distMap = DISTRICT_CROP_MAPPINGS.find(
+      (d) =>
+        d.state.toLowerCase() === user.state?.toLowerCase() &&
+        d.district.toLowerCase() === distName.toLowerCase()
+    );
     setScheduleForm((prev) => ({
       ...prev,
       state: user.state || prev.state,
       district: distName || prev.district,
       soilType: user.soilType || prev.soilType,
       irrigationType: user.irrigationAvailability || prev.irrigationType,
-      cropName: user.mainCrops?.[0] || prev.cropName,
+      cropName:
+        user.mainCrops?.[0] ||
+        distMap?.suitableCrops[0] ||
+        stMap?.crops[0] ||
+        prev.cropName,
     }));
   }, [user]);
 
@@ -255,9 +287,24 @@ export function CropCalendarPage() {
     return () => unsubs.forEach((u) => u());
   }, []);
 
-  // Subscribe to private farmer calendar records
+  // Subscribe to private farmer calendar records + IndexedDB offline hydration
   useEffect(() => {
-    if (!user || !user.emailVerified) {
+    void readOfflineCachedRecords<CropActivityRecord>("cropCalendar").then((cached) => {
+      if (cached.length > 0 && !navigator.onLine) {
+        setActivities((prev) => (prev.length === 0 ? cached : prev));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setFarmerCrops(DEMO_FARMER_CROPS);
+      setActivities([]);
+      setReminders(DEMO_FARMER_REMINDERS);
+      setWeatherRecords([]);
+      return;
+    }
+    if (!user.emailVerified) {
       setFarmerCrops([]);
       setActivities([]);
       setReminders([]);
@@ -266,7 +313,16 @@ export function CropCalendarPage() {
     }
     const unsubs = [
       subscribeFarmerCrops(user.id, setFarmerCrops, (e) => setError(e.message)),
-      subscribeFarmerCropActivities(user.id, setActivities, (e) => setError(e.message)),
+      subscribeFarmerCropActivities(
+        user.id,
+        (rows) => {
+          setActivities(rows);
+          if (rows.length > 0 && navigator.onLine) {
+            void cacheOfflineRecords("cropCalendar", rows.slice(0, 200));
+          }
+        },
+        (e) => setError(e.message)
+      ),
       subscribeFarmerReminders(user.id, setReminders, (e) => setError(e.message)),
       subscribeFarmerWeatherRecords(user.id, setWeatherRecords),
     ];
@@ -317,63 +373,6 @@ export function CropCalendarPage() {
     }));
   }, [catalog]);
 
-  // If user isn't signed in or has zero enrolled crops yet, synthesize preview activities for their selected state/crop so calendar views are genuinely interactive
-  const guestPreviewActivities = useMemo(() => {
-    if (user && activities.length > 0) return [];
-    const cropChoice =
-      selectedCropFilter !== "all"
-        ? selectedCropFilter
-        : scheduleForm.cropName || "Ragi (Finger Millet)";
-    const preview = buildScheduleForCrop({
-      ownerUid: user?.id || "preview",
-      farmerCropId: "preview-crop",
-      cropName: cropChoice,
-      state: selectedState,
-      district: selectedDistrict,
-      plantingDate: scheduleForm.sowingDate || todayIso,
-      soilType: scheduleForm.soilType,
-      irrigationType: scheduleForm.irrigationType,
-      templates,
-      catalog: allCropsList,
-    });
-    return preview.activities;
-  }, [
-    user,
-    activities.length,
-    selectedCropFilter,
-    scheduleForm.cropName,
-    scheduleForm.sowingDate,
-    scheduleForm.soilType,
-    scheduleForm.irrigationType,
-    selectedState,
-    selectedDistrict,
-    todayIso,
-    templates,
-    allCropsList,
-  ]);
-
-  const displayedActivities = useMemo(() => {
-    const base = activities.length > 0 ? activities : guestPreviewActivities;
-    return base.filter((act) => {
-      const catOk = categoryFilter === "all" || act.category === categoryFilter;
-      const cropOk =
-        selectedCropFilter === "all" || isSameCropName(act.cropName, selectedCropFilter);
-      return catOk && cropOk;
-    });
-  }, [activities, guestPreviewActivities, categoryFilter, selectedCropFilter]);
-
-  const isPreviewMode = activities.length === 0;
-
-  const weatherConflicts = useMemo(() => {
-    const raw = evaluateWeatherImpactOnActivities(activities, liveWeather);
-    return raw.filter((item) => !dismissedWeatherSuggestions.includes(item.activity.id));
-  }, [activities, liveWeather, dismissedWeatherSuggestions]);
-
-  const pendingRemindersCount = useMemo(
-    () => reminders.filter((r) => r.status === "pending" || r.status === "snoozed").length,
-    [reminders]
-  );
-
   const geo = useMemo(
     () => findDistrictGeo(selectedState, selectedDistrict),
     [selectedState, selectedDistrict]
@@ -400,6 +399,112 @@ export function CropCalendarPage() {
       ) || null
     );
   }, [activeDistrictMappingsForState, selectedDistrict]);
+
+  const regionalCropPool = useMemo(() => {
+    const rawNames = activeDistrictMapping?.suitableCrops?.length
+      ? activeDistrictMapping.suitableCrops
+      : activeStateMapping?.crops || [];
+    const matched = allCropsList.filter((c) =>
+      rawNames.some((n) => isSameCropName(n, c.cropName))
+    );
+    return matched.length > 0 ? matched : allCropsList;
+  }, [activeDistrictMapping, activeStateMapping, allCropsList]);
+
+  // Whenever state or district changes, reset preview & scheduler crop if it does not fit the active region
+  useEffect(() => {
+    const regionalNames = activeDistrictMapping?.suitableCrops?.length
+      ? activeDistrictMapping.suitableCrops
+      : activeStateMapping?.crops || [];
+    if (regionalNames.length === 0) return;
+
+    const currentMatchesRegion = regionalNames.some((n) =>
+      isSameCropName(n, scheduleForm.cropName)
+    );
+    if (!currentMatchesRegion) {
+      setScheduleForm((prev) => ({
+        ...prev,
+        state: selectedState,
+        district: selectedDistrict,
+        cropName: regionalNames[0],
+      }));
+    }
+    if (
+      selectedCropFilter !== "all" &&
+      !regionalNames.some((n) => isSameCropName(n, selectedCropFilter))
+    ) {
+      setSelectedCropFilter("all");
+    }
+  }, [
+    selectedState,
+    selectedDistrict,
+    activeStateMapping,
+    activeDistrictMapping,
+    scheduleForm.cropName,
+    selectedCropFilter,
+  ]);
+
+  // If user isn't signed in or has zero enrolled crops yet, synthesize preview activities for their selected state/crop so calendar views are genuinely interactive
+  const guestPreviewActivities = useMemo(() => {
+    if (user && activities.length > 0) return [];
+    const defaultRegionalCrop =
+      activeDistrictMapping?.suitableCrops[0] ||
+      activeStateMapping?.crops[0] ||
+      "Paddy (Rice)";
+    const cropChoice =
+      selectedCropFilter !== "all"
+        ? selectedCropFilter
+        : scheduleForm.cropName || defaultRegionalCrop;
+    const preview = buildScheduleForCrop({
+      ownerUid: user?.id || "preview",
+      farmerCropId: "preview-crop",
+      cropName: cropChoice,
+      state: selectedState,
+      district: selectedDistrict,
+      plantingDate: scheduleForm.sowingDate || todayIso,
+      soilType: scheduleForm.soilType,
+      irrigationType: scheduleForm.irrigationType,
+      templates,
+      catalog: allCropsList,
+    });
+    return preview.activities;
+  }, [
+    user,
+    activities.length,
+    selectedCropFilter,
+    scheduleForm.cropName,
+    scheduleForm.sowingDate,
+    scheduleForm.soilType,
+    scheduleForm.irrigationType,
+    selectedState,
+    selectedDistrict,
+    activeDistrictMapping,
+    activeStateMapping,
+    todayIso,
+    templates,
+    allCropsList,
+  ]);
+
+  const displayedActivities = useMemo(() => {
+    const base = activities.length > 0 ? activities : guestPreviewActivities;
+    return base.filter((act) => {
+      const catOk = categoryFilter === "all" || act.category === categoryFilter;
+      const cropOk =
+        selectedCropFilter === "all" || isSameCropName(act.cropName, selectedCropFilter);
+      return catOk && cropOk;
+    });
+  }, [activities, guestPreviewActivities, categoryFilter, selectedCropFilter]);
+
+  const isPreviewMode = activities.length === 0;
+
+  const weatherConflicts = useMemo(() => {
+    const raw = evaluateWeatherImpactOnActivities(activities, liveWeather);
+    return raw.filter((item) => !dismissedWeatherSuggestions.includes(item.activity.id));
+  }, [activities, liveWeather, dismissedWeatherSuggestions]);
+
+  const pendingRemindersCount = useMemo(
+    () => reminders.filter((r) => r.status === "pending" || r.status === "snoozed").length,
+    [reminders]
+  );
 
   // Active farmer crops that don't yet have scheduled activities
   const unscheduledActiveCrops = useMemo(() => {
@@ -452,7 +557,53 @@ export function CropCalendarPage() {
 
   const handleScheduleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user || !user.emailVerified) {
+    if (!user) {
+      const now = new Date().toISOString();
+      const simCropId = `demo-cal-crop-${Date.now()}`;
+      const built = buildScheduleForCrop({
+        ownerUid: "public-demo",
+        farmerCropId: simCropId,
+        cropName: scheduleForm.cropName,
+        state: scheduleForm.state,
+        district: scheduleForm.district,
+        plantingDate: scheduleForm.sowingDate || todayIso,
+        soilType: scheduleForm.soilType,
+        irrigationType: scheduleForm.irrigationType,
+        templates,
+        catalog: allCropsList,
+      });
+      setFarmerCrops((prev) => [
+        {
+          id: simCropId,
+          ownerUid: "public-demo",
+          farmId: "demo-farm-1",
+          cropName: scheduleForm.cropName,
+          variety: scheduleForm.variety,
+          areaAcres: Number(scheduleForm.areaAcres) || 1,
+          plantingDate: scheduleForm.sowingDate || todayIso,
+          growthStage: "Sowing / Planting",
+          expectedHarvestDate: built.expectedHarvestDate,
+          status: "active",
+          soilType: scheduleForm.soilType,
+          irrigationType: scheduleForm.irrigationType,
+          notes: scheduleForm.notes || "Simulated locally in Public Demo Mode.",
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...prev,
+      ]);
+      const builtReminders = generateRemindersFromActivities(built.activities);
+      setActivities((prev) => [...built.activities, ...prev]);
+      setReminders((prev) => [...builtReminders, ...prev]);
+      setMonthCursor(scheduleForm.sowingDate.slice(0, 7));
+      setSelectedDate(scheduleForm.sowingDate);
+      setShowScheduleForm(false);
+      setNotice(
+        `Simulated scheduling ${built.activities.length} activities & ${builtReminders.length} reminders for ${scheduleForm.cropName} locally in Demo Mode (live database unchanged).`
+      );
+      return;
+    }
+    if (!user.emailVerified) {
       setError("Please sign in with a verified farmer account to save crop schedules to Firebase.");
       return;
     }
@@ -535,7 +686,39 @@ export function CropCalendarPage() {
 
   const handleCreateReminder = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user?.emailVerified) return;
+    if (!user) {
+      const now = new Date().toISOString();
+      setReminders((prev) => [
+        {
+          id: `demo-rem-${Date.now()}`,
+          ownerUid: "public-demo",
+          farmerCropId: "demo-crop-paddy-1",
+          activityId: "",
+          cropName: reminderForm.cropName || "Paddy (Rice)",
+          reminderType: reminderForm.reminderType,
+          title: reminderForm.title,
+          message: reminderForm.message || "Simulated locally in Public Demo Mode.",
+          dueDate: reminderForm.dueDate,
+          priority: reminderForm.priority,
+          status: "pending",
+          snoozedUntil: "",
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...prev,
+      ]);
+      setReminderForm({
+        title: "",
+        cropName: "",
+        reminderType: "irrigation",
+        dueDate: addDaysToIsoDate(todayIso, 2),
+        priority: "High",
+        message: "",
+      });
+      setNotice("Simulated adding smart reminder locally in Demo Mode (live database unchanged).");
+      return;
+    }
+    if (!user.emailVerified) return;
     setBusy(true);
     setError(null);
     try {
@@ -568,7 +751,7 @@ export function CropCalendarPage() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <PageHeader
           title={t.smartCropCalendar}
-          subtitle="State-, district-, and season-personalized crop scheduling with live Open-Meteo weather advisories and smart farm reminders."
+          subtitle={tr("calendar.subtitle")}
         />
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
           <button
@@ -626,7 +809,7 @@ export function CropCalendarPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-[#5E7263] mb-1">
-                State / Union Territory
+                {tr("common.state")}
               </label>
               <select
                 aria-label="Select State or UT"
@@ -636,7 +819,16 @@ export function CropCalendarPage() {
                   setSelectedState(nextState);
                   const first = getDistrictsForState(nextState)[0]?.name || "";
                   setSelectedDistrict(first);
-                  setScheduleForm((prev) => ({ ...prev, state: nextState, district: first }));
+                  setSelectedCropFilter("all");
+                  const stMap = ALL_STATE_CROP_MAPPINGS.find(
+                    (s) => s.state.toLowerCase() === nextState.toLowerCase()
+                  );
+                  setScheduleForm((prev) => ({
+                    ...prev,
+                    state: nextState,
+                    district: first,
+                    cropName: stMap?.crops[0] || prev.cropName,
+                  }));
                 }}
                 className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs font-medium bg-white min-h-[40px]"
               >
@@ -650,7 +842,7 @@ export function CropCalendarPage() {
 
             <div>
               <label className="block text-[11px] font-semibold text-[#5E7263] mb-1">
-                District
+                {tr("common.district")}
               </label>
               <select
                 aria-label="Select District"
@@ -658,7 +850,17 @@ export function CropCalendarPage() {
                 onChange={(e) => {
                   const nextDist = e.target.value;
                   setSelectedDistrict(nextDist);
-                  setScheduleForm((prev) => ({ ...prev, district: nextDist }));
+                  setSelectedCropFilter("all");
+                  const distMap = DISTRICT_CROP_MAPPINGS.find(
+                    (d) =>
+                      d.state.toLowerCase() === selectedState.toLowerCase() &&
+                      d.district.toLowerCase() === nextDist.toLowerCase()
+                  );
+                  setScheduleForm((prev) => ({
+                    ...prev,
+                    district: nextDist,
+                    cropName: distMap?.suitableCrops[0] || prev.cropName,
+                  }));
                 }}
                 className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs font-medium bg-white min-h-[40px]"
               >
@@ -672,7 +874,7 @@ export function CropCalendarPage() {
 
             <div>
               <label className="block text-[11px] font-semibold text-[#5E7263] mb-1">
-                Filter Crop
+                Filter Crop ({selectedState})
               </label>
               <select
                 aria-label="Filter Calendar Crop"
@@ -681,9 +883,11 @@ export function CropCalendarPage() {
                 className="w-full px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs font-medium bg-white min-h-[40px]"
               >
                 <option value="all">
-                  {farmerCrops.length > 0 ? `All My Scheduled Crops (${farmerCrops.length})` : "All Curated Crops"}
+                  {farmerCrops.length > 0
+                    ? `All My Scheduled Crops (${farmerCrops.length})`
+                    : `All ${selectedState} Crops (${regionalCropPool.length})`}
                 </option>
-                {allCropsList.map((c) => (
+                {regionalCropPool.map((c) => (
                   <option key={c.id} value={c.cropName}>
                     {c.cropName}
                   </option>
@@ -1205,7 +1409,7 @@ export function CropCalendarPage() {
                 : "bg-white text-[#334438] border-[#DCE8DC]"
             }`}
           >
-            All Categories ({displayedActivities.length})
+            {tr("notifications.allCategories")} ({displayedActivities.length})
           </button>
           {(Object.keys(CATEGORY_META) as CalendarActivityCategory[]).map((cat) => (
             <button
@@ -1485,7 +1689,7 @@ export function CropCalendarPage() {
               desc: "Irrigated summer groundnut, green gram, banana, sugarcane, coffee, and tea cycles.",
             },
           ].map((block) => {
-            const matchingCrops = allCropsList.filter(
+            const matchingCrops = regionalCropPool.filter(
               (c) =>
                 c.suitableSeasons.some(
                   (s) =>
@@ -1643,86 +1847,21 @@ export function CropCalendarPage() {
       {/* VIEW 5: STATE-WISE CALENDAR (ALL 28 STATES & 8 UTs) */}
       {viewMode === "state" && activeStateMapping && (
         <div className="space-y-5">
-          <section className="rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-xl font-bold text-[#14532D]">
-                  {activeStateMapping.state} — Verified State Crop Calendar
-                </h2>
-                <p className="text-xs text-[#4B5E50] mt-0.5">
-                  Source: {activeStateMapping.officialSource} · Verified {activeStateMapping.lastVerifiedDate}
-                </p>
-              </div>
-              <span className="px-3 py-1 rounded-lg bg-[#EAF5EC] text-[#14532D] text-xs font-semibold">
-                {activeStateMapping.crops.length} Major Regional Crops
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="rounded-xl bg-[#F4F9F4] p-4">
-                <p className="font-bold text-[#14532D] mb-1">Seasonal Window Overview</p>
-                <p className="text-[#334438] leading-relaxed">{activeStateMapping.seasonsSummary}</p>
-              </div>
-              <div className="rounded-xl bg-[#F4F9F4] p-4">
-                <p className="font-bold text-[#14532D] mb-1">Agro-Climatic Distribution</p>
-                <p className="text-[#334438] leading-relaxed">
-                  {activeStateMapping.agroClimaticSummary}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {activeStateMapping.crops.map((cropLabel) => {
-                const cat = allCropsList.find((c) => isSameCropName(c.cropName, cropLabel));
-                const isExcluded = Boolean(
-                  activeDistrictMapping?.excludedOrLimitedCrops.some((ex) =>
-                    isSameCropName(ex, cropLabel)
-                  )
-                );
-                return (
-                  <div
-                    key={cropLabel}
-                    className={`rounded-xl border p-4 flex flex-col justify-between gap-2 ${
-                      isExcluded ? "border-[#FECACA] bg-[#FEF2F2]/50" : "border-[#DCE8DC] bg-white"
-                    }`}
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#0F1F14]">
-                        {getCropLocalLabel(cropLabel)}
-                      </p>
-                      <p className="text-xs text-[#5E7263] mt-0.5">
-                        {cat
-                          ? `${cat.sowingMonths || cat.suitableSeasons.join("/")} · ${cat.growingDurationDays}d`
-                          : "Verify block-level variety timing with KVK"}
-                      </p>
-                      {isExcluded && (
-                        <p className="text-[11px] text-[#991B1B] mt-1 font-semibold">
-                          Excluded in {selectedDistrict} district agro-climate
-                        </p>
-                      )}
-                    </div>
-                    {!isExcluded && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setScheduleForm((prev) => ({
-                            ...prev,
-                            cropName: cat?.cropName || cropLabel,
-                            state: activeStateMapping.state,
-                            district: selectedDistrict,
-                          }));
-                          setShowScheduleForm(true);
-                        }}
-                        className="self-start px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-xs font-semibold"
-                      >
-                        Auto-Schedule in Calendar
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <DynamicStateCropCalendar
+            state={selectedState}
+            district={selectedDistrict}
+            liveRain24hMm={liveWeather?.rain7DayMm ? Number((liveWeather.rain7DayMm / 7).toFixed(1)) : null}
+            liveTempC={liveWeather?.temperatureC ?? null}
+            onSelectCropForSchedule={(cropName) => {
+              setScheduleForm((prev) => ({
+                ...prev,
+                cropName,
+                state: selectedState,
+                district: selectedDistrict,
+              }));
+              setShowScheduleForm(true);
+            }}
+          />
 
           {/* Compact Reference Grid across all 28 States & 8 UTs */}
           <div className="rounded-2xl border border-[#DCE8DC] bg-white p-5">
@@ -1738,6 +1877,7 @@ export function CropCalendarPage() {
                     setSelectedState(st.state);
                     const firstDist = getDistrictsForState(st.state)[0]?.name || "";
                     setSelectedDistrict(firstDist);
+                    setSelectedCropFilter("all");
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                     selectedState === st.state
@@ -1756,88 +1896,23 @@ export function CropCalendarPage() {
       {/* VIEW 6: DISTRICT-WISE VARIATION CALENDAR */}
       {viewMode === "district" && (
         <div className="space-y-5">
-          {activeDistrictMapping ? (
-            <section className="rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-xl font-bold text-[#14532D]">
-                    {activeDistrictMapping.district}, {activeDistrictMapping.state}
-                  </h2>
-                  <p className="text-xs text-[#4B5E50]">
-                    {activeDistrictMapping.agroClimaticZone} · Source: {activeDistrictMapping.officialSource} · Verified{" "}
-                    {activeDistrictMapping.lastVerifiedDate}
-                  </p>
-                </div>
-              </div>
+          <DynamicStateCropCalendar
+            state={selectedState}
+            district={selectedDistrict}
+            liveRain24hMm={liveWeather?.rain7DayMm ? Number((liveWeather.rain7DayMm / 7).toFixed(1)) : null}
+            liveTempC={liveWeather?.temperatureC ?? null}
+            onSelectCropForSchedule={(cropName) => {
+              setScheduleForm((prev) => ({
+                ...prev,
+                cropName,
+                state: selectedState,
+                district: selectedDistrict,
+              }));
+              setShowScheduleForm(true);
+            }}
+          />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 space-y-2">
-                  <p className="text-xs font-bold text-[#14532D] flex items-center gap-1.5">
-                    <Sprout className="w-4 h-4 text-[#16A34A]" />
-                    <span>Locally Suited Crops ({activeDistrictMapping.suitableCrops.length})</span>
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeDistrictMapping.suitableCrops.map((c) => (
-                      <span
-                        key={c}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-[#BBF7D0] text-xs font-semibold text-[#166534]"
-                      >
-                        {c}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 space-y-2">
-                  <p className="text-xs font-bold text-[#991B1B] flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4" />
-                    <span>
-                      Excluded / Not Advised Across This District (
-                      {activeDistrictMapping.excludedOrLimitedCrops.length})
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeDistrictMapping.excludedOrLimitedCrops.map((c) => (
-                      <span
-                        key={c}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-[#FECACA] text-xs font-semibold text-[#991B1B]"
-                      >
-                        {c}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-[#334438]">
-                <div className="rounded-xl bg-[#F4F9F4] p-4">
-                  <strong className="text-[#14532D] block mb-1">District Sowing Window</strong>
-                  {activeDistrictMapping.sowingWindowNotes}
-                </div>
-                <div className="rounded-xl bg-[#F4F9F4] p-4">
-                  <strong className="text-[#14532D] block mb-1">Soil & Water Suitability Note</strong>
-                  {activeDistrictMapping.soilAndIrrigationNotes}
-                </div>
-              </div>
-            </section>
-          ) : (
-            <section className="rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#14532D]">
-                {geo.name}, {geo.state} — District Agro-Climatic Summary
-              </h2>
-              <p className="text-sm text-[#334438]">
-                Agro-climatic Zone: <strong>{geo.agroClimaticZone}</strong> · Dominant Soils:{" "}
-                <strong>{geo.dominantSoils.join(", ")}</strong> · Average Annual Rainfall:{" "}
-                <strong>~{geo.typicalAnnualRainfallMm} mm</strong>
-              </p>
-              <p className="text-xs text-[#4B5E50]">
-                Regional crops suited to {geo.state}:{" "}
-                <strong>{activeStateMapping?.crops.join(", ")}</strong>. Consult your block Krishi Vigyan Kendra for micro-watershed variety selection.
-              </p>
-            </section>
-          )}
-
-          {/* Other verified district profiles across India for quick comparison */}
+          {/* Verified district profiles across India for quick comparison */}
           <div className="rounded-2xl border border-[#DCE8DC] bg-white p-5 space-y-3">
             <h3 className="font-display text-base font-bold text-[#0F1F14]">
               Verified District-Level Agro-Climatic Profiles
@@ -1850,6 +1925,7 @@ export function CropCalendarPage() {
                   onClick={() => {
                     setSelectedState(d.state);
                     setSelectedDistrict(d.district);
+                    setSelectedCropFilter("all");
                   }}
                   className={`text-left rounded-xl border p-3.5 transition-colors ${
                     d.district === selectedDistrict && d.state === selectedState
@@ -1871,7 +1947,26 @@ export function CropCalendarPage() {
         </div>
       )}
 
-      <DatasetIntegrationBanner moduleName="Crop Calendar" />
+      {/* Always show unified Dynamic State & District Package below Monthly/Weekly/Seasonal/Crop tabs */}
+      {viewMode !== "state" && viewMode !== "district" && (
+        <div className="mt-8">
+          <DynamicStateCropCalendar
+            state={selectedState}
+            district={selectedDistrict}
+            liveRain24hMm={liveWeather?.rain7DayMm ? Number((liveWeather.rain7DayMm / 7).toFixed(1)) : null}
+            liveTempC={liveWeather?.temperatureC ?? null}
+            onSelectCropForSchedule={(cropName) => {
+              setScheduleForm((prev) => ({
+                ...prev,
+                cropName,
+                state: selectedState,
+                district: selectedDistrict,
+              }));
+              setShowScheduleForm(true);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

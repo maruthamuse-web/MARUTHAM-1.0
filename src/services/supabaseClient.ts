@@ -1,14 +1,23 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+export function normalizeSupabaseUrl(url?: string): string {
+  const trimmed = (url || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return `https://${trimmed}.supabase.co`;
+}
 
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl && supabaseUrl.trim().length > 0 && supabaseAnonKey && supabaseAnonKey.trim().length > 0
-);
+const envObj = (import.meta as { env?: Record<string, string | undefined> })?.env || {};
+const rawUrl = envObj.VITE_SUPABASE_URL?.trim() || "";
+const normalizedUrl = normalizeSupabaseUrl(rawUrl);
+const rawKey = envObj.VITE_SUPABASE_ANON_KEY?.trim() || "";
+
+export const isSupabaseConfigured = Boolean(normalizedUrl && rawKey.length > 0);
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl!.trim(), supabaseAnonKey!.trim(), {
+  ? createClient(normalizedUrl, rawKey, {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
@@ -16,3 +25,4 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+

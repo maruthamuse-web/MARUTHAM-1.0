@@ -27,6 +27,7 @@ import {
   timestampToIso,
 } from "./firebase";
 import { logAdminActivityInFirebase } from "./firestoreService";
+import { notifyFarmersOnAdminContentChange } from "./notificationService";
 
 function makeSafeId(prefix: string): string {
   const rand =
@@ -134,6 +135,19 @@ export async function bulkUpsertSchemesInFirebase(
     actor
   );
 
+  if (importedCount > 0) {
+    void notifyFarmersOnAdminContentChange(
+      {
+        category: "government_schemes",
+        title: `${importedCount} Government Scheme${importedCount > 1 ? "s" : ""} Added`,
+        message: `New verified agricultural schemes imported (${fileName}). Review eligibility in Scheme Discovery.`,
+        actionPath: "/schemes",
+        relatedContentType: "scheme_bulk_import",
+      },
+      actor
+    );
+  }
+
   return { importedCount, duplicateCount, rejectedCount };
 }
 
@@ -174,6 +188,26 @@ export async function updateSchemeWorkflowInFirebase(
     scheme.id,
     `Updated workflow status for "${scheme.title}" to "${nextWorkflow}"`
   );
+
+  if (nextWorkflow === "published" || nextWorkflow === "verified") {
+    const rawState = (scheme.stateApplicability || "All India").trim();
+    const targetState =
+      !rawState || rawState.toLowerCase().includes("all india") || rawState.includes(",")
+        ? "All"
+        : rawState;
+    void notifyFarmersOnAdminContentChange(
+      {
+        category: "government_schemes",
+        title: `Scheme Live: ${scheme.title}`,
+        message: `${scheme.benefitSummary.slice(0, 180)}`,
+        targetState,
+        actionPath: "/schemes",
+        relatedContentType: "scheme",
+        relatedContentId: scheme.id,
+      },
+      actor
+    );
+  }
 }
 
 export async function createSchemeImportLogInFirebase(

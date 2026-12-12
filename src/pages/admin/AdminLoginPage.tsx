@@ -12,12 +12,14 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { LanguageSelector } from "../../components/LanguageSelector";
 import { useAuth } from "../../context/AuthContext";
-import { BOOTSTRAP_ADMIN_EMAIL } from "../../services/firebase";
+import { useLanguage } from "../../context/LanguageContext";
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const { user, login, loginWithGoogle, requestPasswordReset } = useAuth();
+  const { t } = useLanguage();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -80,14 +82,14 @@ export function AdminLoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[#f5f9f6]">
       <div className="w-full max-w-md rounded-3xl border border-[#DCE8DC] bg-white p-7 sm:p-8 shadow-sm">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-6 gap-2">
           <Link to="/" className="flex items-center gap-2 text-[#0f4c29] font-display font-bold text-lg">
             <span className="w-8 h-8 rounded-xl bg-[#0f4c29] text-white flex items-center justify-center">
               <Sprout className="w-4 h-4 text-[#f59e0b]" />
             </span>
             <span>MARUTHAM</span>
           </Link>
-          <span className="text-xs font-semibold text-[#4B5E50]">Firebase Auth Console</span>
+          <LanguageSelector variant="compact" />
         </div>
 
         <div className="mb-6">
@@ -95,12 +97,10 @@ export function AdminLoginPage() {
             {forgotMode ? <KeyRound className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
           <h1 className="font-display text-2xl font-bold text-[#0f172a]">
-            {forgotMode ? "Reset Administrator Password" : "Administrator Sign In"}
+            {forgotMode ? t("auth.forgotTitle") : t("admin.loginTitle")}
           </h1>
           <p className="text-sm text-[#4B5E50] mt-1">
-            {forgotMode
-              ? "Enter your administrator email address to receive a Firebase password reset link."
-              : "Authorized administrators only. Farmer accounts cannot sign in here."}
+            {forgotMode ? t("auth.emailRecoveryTab") : t("admin.loginSubtitle")}
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export function AdminLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={BOOTSTRAP_ADMIN_EMAIL}
+                placeholder="administrator@marutham.org"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
               />
             </div>
@@ -172,9 +172,8 @@ export function AdminLoginPage() {
               <div className="flex items-start gap-2.5 text-xs text-[#334155]">
                 <ShieldCheck className="w-4 h-4 text-[#0f4c29] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Use <span className="font-semibold text-[#0f172a]">Google Sign-In</span> with{" "}
-                  <span className="font-mono font-semibold text-[#0f4c29]">{BOOTSTRAP_ADMIN_EMAIL}</span>{" "}
-                  to open the MARUTHAM Admin Dashboard.
+                  Use your authorized <span className="font-semibold text-[#0f172a]">Google Administrator</span>{" "}
+                  account to access the MARUTHAM Admin Console.
                 </p>
               </div>
 
@@ -204,7 +203,7 @@ export function AdminLoginPage() {
                     />
                   </svg>
                 </span>
-                <span>{loading ? "Signing In..." : "Continue with Google (Admin)"}</span>
+                <span>{loading ? t("auth.signingIn") : t("auth.googleSignIn")}</span>
               </button>
             </div>
 
@@ -286,15 +285,17 @@ export function AdminLoginPage() {
                 </button>
               </form>
             )}
+
+
           </div>
         )}
 
         <div className="mt-6 pt-4 border-t border-[#EEF4EE] flex items-center justify-between text-xs text-[#5E7263]">
           <Link to="/" className="hover:text-[#0f4c29] hover:underline">
-            Return to Farmer Site
+            {t("nav.home")}
           </Link>
           <Link to="/farmer-auth" className="hover:text-[#0f4c29] hover:underline">
-            Farmer Login
+            {t("auth.signInTitle")}
           </Link>
         </div>
       </div>

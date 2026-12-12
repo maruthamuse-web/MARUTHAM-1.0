@@ -14,6 +14,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { safeRandomId } from "../utils/runtimeHelpers";
 import {
   ADDITIONAL_CALENDAR_CROPS,
   CROP_CALENDAR_TEMPLATES,
@@ -52,9 +53,15 @@ import {
   storage,
   timestampToIso,
 } from "./firebase";
+import {
+  markNotificationRead,
+  notifyFarmersOnAdminContentChange,
+  publishNotificationFromAdmin,
+  subscribeFarmerNotifications,
+} from "./notificationService";
 
 function makeSafeId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID()}`;
+  return safeRandomId(prefix);
 }
 
 function sanitizeSafeFileName(originalName: string): string {
@@ -878,6 +885,21 @@ export async function saveCropCatalogItemInFirebase(params: {
     id,
     `Saved crop catalog entry "${params.item.cropName}"`
   );
+
+  if ((params.item.status || "published") === "published") {
+    void notifyFarmersOnAdminContentChange(
+      {
+        category: "new_farming_resources",
+        title: `Crop Advisory Updated: ${params.item.cropName}`,
+        message: `${params.item.cultivationGuidance.slice(0, 170)}`,
+        targetCrop: params.item.cropName,
+        actionPath: "/crop-library",
+        relatedContentType: "crop_catalog",
+        relatedContentId: id,
+      },
+      params.actor
+    );
+  }
 }
 
 export async function deleteCropCatalogItemInFirebase(
@@ -931,6 +953,21 @@ export async function saveCropRecommendationRuleInFirebase(
     "crop_recommendations",
     id,
     `Mapped ${rule.cropName} for ${rule.state} (${rule.districts.slice(0, 3).join(", ")})`
+  );
+
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "crop_calendar_updates",
+      title: `Regional Crop Recommendation: ${rule.cropName}`,
+      message: `${rule.suitabilitySummary.slice(0, 170)}`,
+      targetState: rule.state || "All",
+      targetDistrict: rule.districts.length === 1 ? rule.districts[0] : "All",
+      targetCrop: rule.cropName,
+      actionPath: "/crop-calendar",
+      relatedContentType: "crop_recommendation",
+      relatedContentId: id,
+    },
+    actor
   );
 }
 
@@ -1110,96 +1147,18 @@ export function subscribeNotifications(
   onData: (items: NotificationItem[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  let broadcastRows: NotificationItem[] = [];
-  let personalRows: NotificationItem[] = [];
-
-  const emit = () => {
-    const merged = [...personalRows, ...broadcastRows].filter((item) => {
-      if (item.targetUid && item.targetUid !== "all" && item.targetUid !== uid) {
-        return false;
-      }
-      const stateOk =
-        !farmerState ||
-        item.targetState === "All" ||
-        item.targetState.toLowerCase() === farmerState.toLowerCase();
-      const districtOk =
-        !farmerDistrict ||
-        item.targetDistrict === "All" ||
-        item.targetDistrict.toLowerCase() === farmerDistrict.toLowerCase();
-      return stateOk && districtOk;
-    });
-
-    if (merged.length === 0) {
-      const now = new Date().toISOString();
-      onData(
-        INITIAL_NOTIFICATIONS.filter(
-          (n) =>
-            n.targetState === "All" ||
-            !farmerState ||
-            n.targetState.toLowerCase() === farmerState.toLowerCase()
-        ).map((n) => ({ ...n, createdAt: now }))
-      );
-      return;
-    }
-
-    merged.sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1));
-    onData(merged);
-  };
-
-  const mapDoc = (raw: Record<string, unknown>, id: string): NotificationItem => ({
-    id: String(raw.id || id),
-    targetUid: String(raw.targetUid || "all"),
-    targetState: String(raw.targetState || "All"),
-    targetDistrict: String(raw.targetDistrict || "All"),
-    title: String(raw.title || ""),
-    message: String(raw.message || ""),
-    category: (raw.category as NotificationItem["category"]) || "crop_advisory",
-    actionPath: String(raw.actionPath || "/"),
-    readByUids: Array.isArray(raw.readByUids) ? raw.readByUids.map(String) : [],
-    createdAt: timestampToIso(raw.createdAt),
-  });
-
-  const unsubAll = onSnapshot(
-    query(collection(db, "notifications"), where("targetUid", "==", "all")),
-    (snap) => {
-      broadcastRows = snap.docs.map((d) => mapDoc(d.data(), d.id));
-      emit();
-    },
-    (err) => handleSnapErr(err, OperationType.LIST, "notifications", onError)
+  return subscribeFarmerNotifications(
+    { uid, state: farmerState, district: farmerDistrict },
+    onData,
+    onError
   );
-
-  let unsubPersonal: Unsubscribe | null = null;
-  if (uid && auth.currentUser?.emailVerified) {
-    unsubPersonal = onSnapshot(
-      query(collection(db, "notifications"), where("targetUid", "==", uid)),
-      (snap) => {
-        personalRows = snap.docs.map((d) => mapDoc(d.data(), d.id));
-        emit();
-      },
-      (err) => handleSnapErr(err, OperationType.LIST, "notifications", onError)
-    );
-  }
-
-  return () => {
-    unsubAll();
-    if (unsubPersonal) unsubPersonal();
-  };
 }
 
 export async function markNotificationReadInFirebase(
   notif: NotificationItem,
   uid: string
 ): Promise<void> {
-  if (!uid || !auth.currentUser?.emailVerified) return;
-  if (notif.readByUids.includes(uid)) return;
-  const nextRead = [...notif.readByUids, uid].slice(0, 500);
-  try {
-    await updateDoc(doc(db, "notifications", notif.id), {
-      readByUids: nextRead,
-    });
-  } catch {
-    // fallback if notification came from local curated template before seeding
-  }
+  await markNotificationRead(notif, uid);
 }
 
 export async function createNotificationInFirebase(
@@ -1213,23 +1172,7 @@ export async function createNotificationInFirebase(
   },
   actor: AuthUser
 ): Promise<void> {
-  const id = makeSafeId("notif");
-  try {
-    await setDoc(doc(db, "notifications", id), {
-      id,
-      targetUid: "all",
-      targetState: sanitizeText(payload.targetState || "All", 100),
-      targetDistrict: sanitizeText(payload.targetDistrict || "All", 100),
-      title: sanitizeText(payload.title, 180),
-      message: sanitizeText(payload.message, 1000),
-      category: payload.category || "crop_advisory",
-      actionPath: sanitizeText(payload.actionPath || "/", 160),
-      readByUids: [],
-      createdAt: serverTimestamp(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `notifications/${id}`);
-  }
+  const id = await publishNotificationFromAdmin(payload, actor);
   await logPersonalizedAdminActivity(
     actor.email,
     "notification.published",
@@ -1259,6 +1202,19 @@ export async function updateDatasetVerificationStatusInFirebase(
     datasetId,
     `Marked dataset ${datasetId} as ${status}`
   );
+  if (status === "verified") {
+    void notifyFarmersOnAdminContentChange(
+      {
+        category: "new_farming_resources",
+        title: "New Verified Agronomy Dataset Available",
+        message: "An administrator verified a new agricultural dataset feeding Crop Library and recommendations.",
+        actionPath: "/crop-library",
+        relatedContentType: "dataset",
+        relatedContentId: datasetId,
+      },
+      actor
+    );
+  }
 }
 
 export async function bulkImportJsonRowsToCollection(params: {

@@ -6,19 +6,19 @@ import type {
   NotificationItem,
   SchemeEligibilityRule,
 } from "../types/marutham";
-import { EXPANDED_SCHEME_ELIGIBILITY, EXPANDED_VERIFIED_SCHEMES } from "./schemes";
-import { buildSchemeDedupeKey } from "../services/schemeCatalogService";
+import { EXPANDED_SCHEME_ELIGIBILITY, EXPANDED_VERIFIED_SCHEMES } from "./schemes/index.ts";
+import { buildSchemeDedupeKey } from "../services/schemeCatalogService.ts";
 
 export const CROP_IMAGES = {
-  ragi: "/src/assets/images/ragi_finger_millet_1796196517904.jpg",
-  paddy: "/src/assets/images/paddy_rice_crop_1796196519264.jpg",
-  tea: "/src/assets/images/assam_tea_garden_1796196518919.jpg",
-  coffee: "/src/assets/images/coorg_coffee_crop_1796196518616.jpg",
-  sugarcane: "/src/assets/images/sugarcane_field_crop_1796196517627.jpg",
-  mustard: "/src/assets/images/mustard_yellow_crop_1796196518281.jpg",
-  fieldDefault: "/src/assets/images/hero_marutham_field_1796187732251.jpg",
-  horticulture: "/src/assets/images/agri_marketplace_produce_1796187734209.jpg",
-  dripRow: "/src/assets/images/smart_irrigation_drip_1796187733292.jpg",
+  ragi: "/assets/images/ragi_finger_millet_1796196517904.jpg",
+  paddy: "/assets/images/paddy_rice_crop_1796196519264.jpg",
+  tea: "/assets/images/assam_tea_garden_1796196518919.jpg",
+  coffee: "/assets/images/coorg_coffee_crop_1796196518616.jpg",
+  sugarcane: "/assets/images/sugarcane_field_crop_1796196517627.jpg",
+  mustard: "/assets/images/mustard_yellow_crop_1796196518281.jpg",
+  fieldDefault: "/assets/images/hero_marutham_field_1796187732251.jpg",
+  horticulture: "/assets/images/agri_marketplace_produce_1796187734209.jpg",
+  dripRow: "/assets/images/smart_irrigation_drip_1796187733292.jpg",
 };
 
 export const CURATED_CROP_CATALOG: Array<Omit<CropCatalogItem, "updatedAt">> = [

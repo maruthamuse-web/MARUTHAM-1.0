@@ -24,7 +24,7 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn();
     }
 
     function isValidId(id) {
@@ -36,7 +36,9 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email.lower() == 'maruthamuse@gmail.com';
+      return isVerifiedUser()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'maruthamuse@gmail.com';
     }
 
     function isAdmin() {
@@ -508,6 +510,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'description', 'categoryId', 'categorySlug', 'tags', 'targetModule',
+          'source', 'sourceUrl', 'region', 'isActive', 'duplicateRowsSkipped', 'contentHash',
           'fileName', 'fileType', 'mimeType', 'fileSizeBytes', 'storageBucket', 'storagePath',
           'downloadUrl', 'processingStatus', 'rowCount', 'schemaColumns', 'previewRows',
           'archiveEntries', 'version', 'uploadedBy', 'uploadedByUid', 'createdAt', 'updatedAt'
@@ -519,6 +522,12 @@ service cloud.firestore {
         && isStr(data.categorySlug, 1, 80)
         && isStringList(data.tags, 20)
         && isStr(data.targetModule, 1, 120)
+        && (!('source' in data) || isStr(data.source, 0, 200))
+        && (!('sourceUrl' in data) || isStr(data.sourceUrl, 0, 500))
+        && (!('region' in data) || isStr(data.region, 0, 120))
+        && (!('isActive' in data) || data.isActive is bool)
+        && (!('duplicateRowsSkipped' in data) || (data.duplicateRowsSkipped is number && data.duplicateRowsSkipped >= 0))
+        && (!('contentHash' in data) || isStr(data.contentHash, 0, 128))
         && isStr(data.fileName, 1, 240)
         && isStr(data.fileType, 1, 32)
         && isStr(data.mimeType, 1, 160)
@@ -683,19 +692,91 @@ service cloud.firestore {
           'category', 'actionPath', 'readByUids', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'id', 'targetUid', 'targetState', 'targetDistrict', 'title', 'message',
-          'category', 'actionPath', 'readByUids', 'createdAt'
+          'id', 'targetUid', 'targetState', 'targetDistrict', 'targetCrop', 'targetFarmerCategory',
+          'title', 'message', 'category', 'actionPath', 'relatedContentType', 'relatedContentId',
+          'priority', 'createdByEmail', 'readByUids', 'createdAt'
         ])
         && isValidId(data.id)
         && isStr(data.targetUid, 1, 128)
         && isStr(data.targetState, 1, 100)
         && isStr(data.targetDistrict, 1, 100)
+        && (!('targetCrop' in data) || isStr(data.targetCrop, 0, 100))
+        && (!('targetFarmerCategory' in data) || isStr(data.targetFarmerCategory, 0, 100))
         && isStr(data.title, 1, 180)
-        && isStr(data.message, 1, 1000)
-        && data.category in ['weather', 'scheme', 'crop_advisory', 'market', 'system']
-        && isStr(data.actionPath, 0, 160)
+        && isStr(data.message, 1, 1200)
+        && data.category in [
+          'general_announcement',
+          'government_schemes',
+          'weather_alerts',
+          'crop_disease_alerts',
+          'pest_weed_alerts',
+          'marketplace_updates',
+          'new_farming_resources',
+          'crop_calendar_updates',
+          'irrigation_alerts',
+          'important_admin_messages',
+          'weather',
+          'scheme',
+          'crop_advisory',
+          'market',
+          'system'
+        ]
+        && isStr(data.actionPath, 0, 240)
+        && (!('relatedContentType' in data) || isStr(data.relatedContentType, 0, 80))
+        && (!('relatedContentId' in data) || isStr(data.relatedContentId, 0, 160))
+        && (!('priority' in data) || data.priority in ['normal', 'high', 'critical'])
+        && (!('createdByEmail' in data) || isStr(data.createdByEmail, 0, 200))
         && isStringList(data.readByUids, 500)
         && data.createdAt is timestamp;
+    }
+
+    function isValidUserNotificationState(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'notificationId', 'isRead', 'isDeleted', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'notificationId', 'isRead', 'readAt', 'isDeleted', 'deletedAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.ownerUid, 1, 128)
+        && isValidId(data.notificationId)
+        && data.isRead is bool
+        && (!('readAt' in data) || isStr(data.readAt, 0, 40))
+        && data.isDeleted is bool
+        && (!('deletedAt' in data) || isStr(data.deletedAt, 0, 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationPreference(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'nonEssentialEnabled', 'marketplaceUpdatesEnabled', 'disabledCategories', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'nonEssentialEnabled', 'marketplaceUpdatesEnabled', 'disabledCategories', 'updatedAt'
+        ])
+        && isStr(data.ownerUid, 1, 128)
+        && data.nonEssentialEnabled is bool
+        && data.marketplaceUpdatesEnabled is bool
+        && isStringList(data.disabledCategories, 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'endpoint', 'permissionStatus', 'enabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'endpoint', 'p256dh', 'auth', 'permissionStatus', 'enabled', 'deviceLabel', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.ownerUid, 1, 128)
+        && isStr(data.endpoint, 0, 500)
+        && (!('p256dh' in data) || isStr(data.p256dh, 0, 256))
+        && (!('auth' in data) || isStr(data.auth, 0, 128))
+        && data.permissionStatus in ['default', 'granted', 'denied']
+        && data.enabled is bool
+        && (!('deviceLabel' in data) || isStr(data.deviceLabel, 0, 160))
+        && data.updatedAt is timestamp;
     }
 
     function isValidCropInfo(data) {
@@ -1440,7 +1521,7 @@ service cloud.firestore {
         || (isVerifiedUser() && (existing().targetUid == request.auth.uid || isAdmin()))
       );
       allow list: if resource.data.targetUid == 'all'
-        || (isVerifiedUser() && (resource.data.targetUid == request.auth.uid || isBootstrappedAdmin()));
+        || (isVerifiedUser() && (resource.data.targetUid == request.auth.uid || isAdmin()));
       allow create: if isValidId(notifId)
         && isAdmin()
         && isValidNotification(incoming())
@@ -1461,6 +1542,91 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Per-Farmer Notification Read & Dismissal State (Strictly Owner-Scoped)
+    match /user_notifications/{stateId} {
+      allow get: if isValidId(stateId)
+        && isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(stateId)
+        && isVerifiedUser()
+        && isValidUserNotificationState(incoming())
+        && incoming().id == stateId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/notifications/$(incoming().notificationId));
+      allow update: if isValidId(stateId)
+        && isVerifiedUser()
+        && isValidUserNotificationState(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().notificationId == existing().notificationId
+        && existing().ownerUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isRead', 'readAt', 'isDeleted', 'deletedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(stateId)
+        && isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // Per-Farmer Notification Preferences (Strictly Owner-Only)
+    match /notification_preferences/{prefId} {
+      allow get: if isValidId(prefId)
+        && isVerifiedUser()
+        && request.auth.uid == prefId;
+      allow list: if isVerifiedUser()
+        && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(prefId)
+        && isVerifiedUser()
+        && isValidNotificationPreference(incoming())
+        && incoming().ownerUid == prefId
+        && request.auth.uid == prefId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(prefId)
+        && isVerifiedUser()
+        && isValidNotificationPreference(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && request.auth.uid == prefId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nonEssentialEnabled', 'marketplaceUpdatesEnabled', 'disabledCategories', 'updatedAt'
+        ]);
+      allow delete: if isValidId(prefId)
+        && isVerifiedUser()
+        && request.auth.uid == prefId;
+    }
+
+    // Per-Farmer Browser Push Subscription Metadata (Strictly Owner-Only)
+    match /push_subscriptions/{subId} {
+      allow get: if isValidId(subId)
+        && isVerifiedUser()
+        && existing().ownerUid == request.auth.uid;
+      allow list: if isVerifiedUser()
+        && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(subId)
+        && isVerifiedUser()
+        && isValidPushSubscription(incoming())
+        && incoming().id == subId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(subId)
+        && isVerifiedUser()
+        && isValidPushSubscription(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && existing().ownerUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'endpoint', 'p256dh', 'auth', 'permissionStatus', 'enabled', 'deviceLabel', 'updatedAt'
+        ]);
+      allow delete: if isValidId(subId)
+        && isVerifiedUser()
+        && existing().ownerUid == request.auth.uid;
     }
 
     // Crop Knowledge Library
@@ -1670,7 +1836,7 @@ service cloud.firestore {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(logId)
-        && isAdmin()
+        && (isAdmin() || (isSignedIn() && incoming().entityType in ['farmer', 'session', 'farmer_session', 'user']))
         && isValidActivityLog(incoming())
         && incoming().id == logId
         && incoming().createdAt == request.time;
@@ -2373,18 +2539,24 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'conversationId', 'ownerUid', 'role', 'content', 'createdAt'])
         && data.keys().hasOnly([
           'id', 'conversationId', 'ownerUid', 'role', 'content', 'language',
-          'modelVersion', 'toolsUsed', 'citations', 'suggestedLinks', 'feedback', 'createdAt'
+          'modelVersion', 'provider', 'toolsUsed', 'citations', 'suggestedLinks',
+          'attachments', 'latencyMs', 'tokenCount', 'editedAt', 'feedback', 'createdAt'
         ])
         && isValidId(data.id)
         && isValidId(data.conversationId)
         && isStr(data.ownerUid, 1, 128)
         && data.role in ['user', 'assistant']
-        && isStr(data.content, 1, 8000)
+        && isStr(data.content, 1, 24000)
         && (!('language' in data) || data.language in ['English', 'Tamil', 'Kannada', 'Hindi', 'Assamese', 'Telugu', 'Malayalam', 'Marathi', 'Gujarati', 'Bengali', 'Punjabi', 'Odia'])
         && (!('modelVersion' in data) || isStr(data.modelVersion, 0, 80))
-        && (!('toolsUsed' in data) || isStringList(data.toolsUsed, 12))
-        && (!('citations' in data) || isStringList(data.citations, 12))
+        && (!('provider' in data) || isStr(data.provider, 0, 60))
+        && (!('toolsUsed' in data) || isStringList(data.toolsUsed, 14))
+        && (!('citations' in data) || isStringList(data.citations, 14))
         && (!('suggestedLinks' in data) || (data.suggestedLinks is list && data.suggestedLinks.size() <= 8))
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 5))
+        && (!('latencyMs' in data) || (data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 600000))
+        && (!('tokenCount' in data) || (data.tokenCount is number && data.tokenCount >= 0 && data.tokenCount <= 1000000))
+        && (!('editedAt' in data) || isStr(data.editedAt, 0, 40))
         && (!('feedback' in data) || data.feedback == null || data.feedback in ['helpful', 'needs_improvement'])
         && data.createdAt is timestamp;
     }
@@ -2405,8 +2577,45 @@ service cloud.firestore {
         && data.rating in ['helpful', 'needs_improvement']
         && data.module in ['ai_assistant', 'crop_doctor']
         && data.language in ['English', 'Tamil', 'Kannada', 'Hindi', 'Assamese', 'Telugu', 'Malayalam', 'Marathi', 'Gujarati', 'Bengali', 'Punjabi', 'Odia']
-        && isStringList(data.toolsUsed, 12)
+        && isStringList(data.toolsUsed, 14)
         && data.createdAt is timestamp;
+    }
+
+    function isValidAiRuntimeConfig(data) {
+      return data.keys().hasAll([
+          'id', 'enabled', 'primaryProvider', 'primaryModel', 'fallbackProvider',
+          'rateLimitPerMinute', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'enabled', 'primaryProvider', 'primaryModel', 'fallbackProvider',
+          'fallbackModel', 'rateLimitPerMinute', 'systemGuidanceNote', 'updatedByEmail', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.enabled is bool
+        && data.primaryProvider in ['gemini', 'openai_compatible']
+        && isStr(data.primaryModel, 1, 100)
+        && data.fallbackProvider in ['none', 'gemini', 'openai_compatible']
+        && (!('fallbackModel' in data) || isStr(data.fallbackModel, 0, 100))
+        && data.rateLimitPerMinute is number && data.rateLimitPerMinute >= 1 && data.rateLimitPerMinute <= 600
+        && (!('systemGuidanceNote' in data) || isStr(data.systemGuidanceNote, 0, 1000))
+        && isStr(data.updatedByEmail, 1, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmartFarmerDataProfile(data) {
+      return data.keys().hasAll(['uid', 'consentGiven', 'answers', 'skippedFields', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'consentGiven', 'consentTimestamp', 'answers', 'skippedFields', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.consentGiven is bool
+        && (!('consentTimestamp' in data) || data.consentTimestamp == null || isStr(data.consentTimestamp, 1, 64))
+        && data.answers is map
+        && data.answers.size() <= 40
+        && !data.answers.keys().hasAny(['password', 'pin', 'otp', 'token', 'secret', 'aadhaar', 'pan', 'bankAccount'])
+        && isStringList(data.skippedFields, 30)
+        && isStr(data.updatedAt, 1, 64);
     }
 
     // Immutable Admin Scheme Bulk Import Audit Logs
@@ -2472,10 +2681,19 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().conversationId == existing().conversationId
         && incoming().ownerUid == existing().ownerUid
+        && incoming().role == existing().role
         && existing().ownerUid == request.auth.uid
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['feedback'])
-        && incoming().feedback in ['helpful', 'needs_improvement'];
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['feedback'])
+            && incoming().feedback in ['helpful', 'needs_improvement']
+          )
+          || (
+            existing().role == 'user'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'editedAt', 'language'])
+          )
+        );
       allow delete: if isValidId(msgId)
         && isVerifiedUser()
         && existing().ownerUid == request.auth.uid;
@@ -2495,6 +2713,40 @@ service cloud.firestore {
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Non-secret Admin AI Runtime Configuration
+    match /ai_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId)
+        && isAdmin()
+        && isValidAiRuntimeConfig(incoming())
+        && incoming().id == settingId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Consent-gated Smart Farmer Data Collection Bot profiles (Strictly Owner-Only)
+    match /farmer_data_profiles/{profileId} {
+      allow get: if isValidId(profileId)
+        && isOwner(profileId);
+      allow list: if isVerifiedUser()
+        && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(profileId)
+        && isOwner(profileId)
+        && isValidSmartFarmerDataProfile(incoming())
+        && incoming().uid == profileId;
+      allow update: if isValidId(profileId)
+        && isOwner(profileId)
+        && isValidSmartFarmerDataProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().uid == profileId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'consentGiven', 'consentTimestamp', 'answers', 'skippedFields', 'updatedAt'
+        ]);
+      allow delete: if isValidId(profileId)
+        && isOwner(profileId);
     }
   }
 }

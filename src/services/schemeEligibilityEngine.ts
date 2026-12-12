@@ -1,7 +1,7 @@
 import {
   CURATED_SCHEME_ELIGIBILITY,
   CURATED_VERIFIED_SCHEMES,
-} from "../data/curatedAgriCatalog";
+} from "../data/curatedAgriCatalog.ts";
 import type {
   AuthUser,
   FarmerCropRecord,

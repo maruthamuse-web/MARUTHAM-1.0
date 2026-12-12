@@ -99,7 +99,7 @@ export const MARUTHAM_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "search_verified_schemes",
     description:
-      "Search verified Indian Central and State government agriculture, irrigation, subsidy, credit, insurance, and livestock schemes.",
+      "Search verified Indian Central and State government agriculture, irrigation, subsidy, credit, and livestock schemes.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -291,9 +291,40 @@ export const MARUTHAM_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     },
   },
   {
+    name: "calculate_farm_profit",
+    description:
+      "Calculate estimated farm revenue, total costs, net profit, ROI %, and break-even mandi price for a crop and acreage.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        cropName: { type: Type.STRING, description: "Crop name e.g., Paddy, Tomato, Cotton, Groundnut" },
+        areaAcres: { type: Type.NUMBER, description: "Cultivated area in acres" },
+        expectedYieldQuintalsPerAcre: { type: Type.NUMBER, description: "Expected harvest yield in quintals per acre" },
+        expectedPricePerQuintalInr: { type: Type.NUMBER, description: "Expected selling rate in INR per quintal" },
+        estimatedTotalCostInr: { type: Type.NUMBER, description: "Optional total cultivation cost across the area in INR" },
+      },
+      required: ["cropName"],
+    },
+  },
+  {
+    name: "get_irrigation_advice",
+    description:
+      "Provide irrigation scheduling and water-conservation advice tailored to crop growth stage, soil type, and district weather.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        cropName: { type: Type.STRING },
+        growthStage: { type: Type.STRING },
+        soilType: { type: Type.STRING },
+        irrigationMethod: { type: Type.STRING },
+      },
+      required: ["cropName"],
+    },
+  },
+  {
     name: "navigate_to_module",
     description:
-      "Generate a clickable navigation button to an internal MARUTHAM feature module (Crop Doctor, Schemes, Weather, Crop Calendar, Soil Health, Fertilizer Calculator, Mandi Prices, My Farm, Expense Tracker, Livestock, Crop Insurance, Post-Harvest, Machinery, Expert Connect, Pest Library, Crop Library, Community).",
+      "Generate a clickable navigation button to an internal MARUTHAM feature module (Crop Doctor, Schemes, Weather, Crop Calendar, Soil Health, Fertilizer Calculator, Mandi Prices, My Farm, Expense Tracker, Livestock, Post-Harvest, Machinery, Expert Connect, Pest Library, Crop Library, Community, Smart Irrigation).",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -307,7 +338,7 @@ export const MARUTHAM_TOOL_DECLARATIONS: FunctionDeclaration[] = [
 
 const MODULE_ROUTE_MAP: Array<{ keys: string[]; label: string; path: string }> = [
   { keys: ["crop doctor", "photo", "leaf", "diagnos", "disease scan"], label: "Open AI Crop Doctor", path: "/crop-doctor" },
-  { keys: ["scheme", "subsidy", "yojana", "kcc", "pm-kisan", "pmfby"], label: "Explore Government Schemes", path: "/schemes" },
+  { keys: ["scheme", "subsidy", "yojana", "kcc", "pm-kisan"], label: "Explore Government Schemes", path: "/schemes" },
   { keys: ["weather", "rain", "forecast", "wind"], label: "Open Smart Weather", path: "/weather" },
   { keys: ["calendar", "schedule", "reminder", "sowing"], label: "Open Crop Calendar", path: "/crop-calendar" },
   { keys: ["soil", "npk", "ph"], label: "Open Soil Health", path: "/soil-health" },
@@ -319,7 +350,6 @@ const MODULE_ROUTE_MAP: Array<{ keys: string[]; label: string; path: string }> =
   { keys: ["crop library", "cultivation"], label: "Open Crop Library", path: "/crop-library" },
   { keys: ["expert", "kvk", "agronomist"], label: "Open Expert Connect", path: "/expert-connect" },
   { keys: ["livestock", "dairy", "cattle", "goat"], label: "Open Livestock Care", path: "/livestock" },
-  { keys: ["insurance", "claim"], label: "Open Crop Insurance", path: "/crop-insurance" },
   { keys: ["post harvest", "storage", "warehouse"], label: "Open Post-Harvest Storage", path: "/post-harvest" },
   { keys: ["machinery", "tractor", "harvester"], label: "Open Machinery Rental", path: "/machinery" },
   { keys: ["irrigation", "drip", "valve"], label: "Open Smart Irrigation", path: "/smart-irrigation" },
@@ -489,7 +519,8 @@ export async function executeMaruthamTool(
     if (district && !district.toLowerCase().includes(geo.name.toLowerCase())) {
       try {
         const geoRes = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(district)}&count=3&language=en&format=json`
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(district)}&count=3&language=en&format=json`,
+          { signal: AbortSignal.timeout(8000) }
         );
         if (geoRes.ok) {
           const geoJson = (await geoRes.json()) as {
@@ -514,7 +545,7 @@ export async function executeMaruthamTool(
         String(lon)
       )}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=4&timezone=auto`;
 
-      const upstream = await fetch(url);
+      const upstream = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!upstream.ok) {
         return { error: `Weather service unavailable (HTTP ${upstream.status})`, locationLabel };
       }
@@ -538,6 +569,7 @@ export async function executeMaruthamTool(
 
       return {
         location: locationLabel,
+        lastUpdated: new Date().toISOString(),
         current: weatherData.current || null,
         forecastNextDays: (weatherData.daily?.time || []).map((d, idx) => ({
           date: d,
@@ -576,7 +608,7 @@ export async function executeMaruthamTool(
       reason: "Compare nearby APMC markets",
     });
 
-    return { count: matches.length, rates: matches };
+    return { count: matches.length, lastUpdated: new Date().toISOString(), rates: matches };
   }
 
   if (toolName === "search_crop_knowledge") {
@@ -899,6 +931,102 @@ export async function executeMaruthamTool(
     return {
       requiresConfirmation: false,
       readyToSaveReminder: action,
+    };
+  }
+
+  if (toolName === "calculate_farm_profit") {
+    const cropName = String(rawArgs.cropName || "Paddy").trim();
+    const acres = Math.max(0.25, Number(rawArgs.areaAcres) || Number(fc?.farmSizeAcres) || 1);
+    const mandiMatch = [...(fc?.liveMandiRates || []), ...REGIONAL_MANDI_RATES].find((r) =>
+      (r.commodity || "").toLowerCase().includes(cropName.toLowerCase())
+    );
+    const defaultYieldQAc = cropName.toLowerCase().includes("tomato")
+      ? 110
+      : cropName.toLowerCase().includes("sugarcane")
+      ? 350
+      : cropName.toLowerCase().includes("cotton")
+      ? 9
+      : cropName.toLowerCase().includes("groundnut")
+      ? 9
+      : 22;
+    const yieldQAc =
+      Number(rawArgs.expectedYieldQuintalsPerAcre) > 0
+        ? Number(rawArgs.expectedYieldQuintalsPerAcre)
+        : defaultYieldQAc;
+    const pricePerQ =
+      Number(rawArgs.expectedPricePerQuintalInr) > 0
+        ? Number(rawArgs.expectedPricePerQuintalInr)
+        : Number(mandiMatch?.modalPrice) || 2400;
+
+    const ledgerExpenses = (fc?.expenses || [])
+      .filter((e) => e.type === "expense" && e.cropName.toLowerCase().includes(cropName.toLowerCase()))
+      .reduce((sum, e) => sum + (Number(e.amountInr) || 0), 0);
+    const totalCostInr =
+      Number(rawArgs.estimatedTotalCostInr) > 0
+        ? Number(rawArgs.estimatedTotalCostInr)
+        : ledgerExpenses > 0
+        ? ledgerExpenses
+        : Math.round(acres * 26000);
+
+    const totalYieldQuintals = Number((yieldQAc * acres).toFixed(1));
+    const grossRevenueInr = Math.round(totalYieldQuintals * pricePerQ);
+    const netProfitInr = grossRevenueInr - totalCostInr;
+    const roiPct = totalCostInr > 0 ? Number(((netProfitInr / totalCostInr) * 100).toFixed(1)) : 0;
+    const breakEvenPricePerQuintal =
+      totalYieldQuintals > 0 ? Math.round(totalCostInr / totalYieldQuintals) : 0;
+
+    ctx.citations.add("MARUTHAM Farm Profit & APMC Market Benchmark Calculator");
+    ctx.suggestedLinks.set("/expense-tracker", {
+      label: "Open Expense & Profit Ledger",
+      path: "/expense-tracker",
+      reason: "Track actual input bills and harvest earnings",
+    });
+
+    return {
+      cropName,
+      areaAcres: acres,
+      expectedYieldQuintalsPerAcre: yieldQAc,
+      totalEstimatedYieldQuintals: totalYieldQuintals,
+      priceBasisPerQuintalInr: pricePerQ,
+      priceSource: mandiMatch
+        ? `${mandiMatch.market || mandiMatch.district} Mandi benchmark`
+        : "Standard reference estimate",
+      totalCostInr,
+      grossRevenueInr,
+      netProfitInr,
+      roiPct,
+      breakEvenPricePerQuintal,
+    };
+  }
+
+  if (toolName === "get_irrigation_advice") {
+    const cropName = String(rawArgs.cropName || "Crop").trim();
+    const growthStage = String(rawArgs.growthStage || "Vegetative").trim();
+    const soilType = String(rawArgs.soilType || fc?.soilType || "Loamy soil").trim();
+    const irrigationMethod = String(
+      rawArgs.irrigationMethod || fc?.irrigationAvailability || "Drip / Surface"
+    ).trim();
+
+    ctx.citations.add("ICAR / FAO Irrigation Scheduling Guidelines");
+    ctx.suggestedLinks.set("/smart-irrigation", {
+      label: "Open Smart Irrigation",
+      path: "/smart-irrigation",
+      reason: "Check moisture thresholds and zone valves",
+    });
+
+    const isSandy = soilType.toLowerCase().includes("sand") || soilType.toLowerCase().includes("red");
+    const intervalDays = isSandy ? "4–6 days (lighter, more frequent wetting)" : "7–10 days (deep root zone wetting)";
+
+    return {
+      cropName,
+      growthStage,
+      soilType,
+      irrigationMethod,
+      recommendedInterval: intervalDays,
+      criticalStagesNote:
+        "Protect flowering, active tillering/CRI, and grain/pod filling stages from moisture stress. Prefer early morning or late evening watering to minimize evaporation loss.",
+      waterSavingTip:
+        "Mulching crop rows with straw or opting for PMKSY drip irrigation reduces evaporation by 30–45%.",
     };
   }
 

@@ -122,30 +122,28 @@ export function FieldTelemetryManager({
 
   return (
     <div className="space-y-6">
-      {/* Header Control Bar */}
-      <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EEF4EE] pb-4">
         <div>
-          <p className="text-sm font-bold text-[#0f172a] flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#0f4c29]" />
-            <span>Field Telemetry & Automated Drip Irrigation Zones</span>
-          </p>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            Transport:{" "}
-            <span className="font-mono text-[#0f4c29] font-medium">
-              {transport === "rtdb_and_firestore"
-                ? "Firebase Realtime Database (/iot_zones) + Firestore Mirror"
-                : "Firestore Telemetry Sync (/field_telemetry · RTDB SDK Ready)"}
-            </span>
+          <h2 className="font-display text-lg font-bold text-[#0F1F14]">
+            IoT Field Telemetry &amp; Automated Drip Irrigation
+          </h2>
+          <p className="text-xs sm:text-sm text-[#4B5E50]">
+            Monitor root-zone soil moisture, NPK fertility, and remotely control automated irrigation valves across farm zones.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] text-xs font-semibold text-[#0f4c29]">
+            <Activity className="w-3.5 h-3.5 text-[#16A34A]" />
+            <span>Sync Transport: {transport}</span>
+          </span>
+
           {zones.length === 0 ? (
             <button
               type="button"
               disabled={seeding}
               onClick={() => void handleInitZones()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white text-xs font-semibold min-h-[40px]"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-50 text-white text-xs font-semibold min-h-[40px]"
             >
               <Droplets className="w-4 h-4" />
               <span>{seeding ? "Connecting Zones..." : "Initialize Zone A / B / C Sensors"}</span>
@@ -165,46 +163,46 @@ export function FieldTelemetryManager({
       </div>
 
       {zones.length === 0 ? (
-        <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-12 text-center space-y-3">
-          <Droplets className="w-9 h-9 text-[#0f4c29] mx-auto opacity-80" />
-          <h3 className="font-display text-base font-bold text-[#0f172a]">
-            No IoT Zone Telemetry Provisioned Yet
-          </h3>
-          <p className="text-xs text-[#64748B] max-w-md mx-auto">
-            Initialize Zone A (Paddy Basin), Zone B (Drip Tomato), and Zone C (Ragi Ridge) to stream live soil moisture %, NPK readings, and remote valve controls.
-          </p>
+        <div className="rounded-2xl border border-[#DCE8DC] bg-white p-12 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#EAF5EC] text-[#0f4c29] flex items-center justify-center mx-auto">
+            <Gauge className="w-6 h-6" />
+          </div>
+          <div className="space-y-1 max-w-md mx-auto">
+            <h3 className="font-display text-base font-bold text-[#0F1F14]">No IoT Zones Provisioned</h3>
+            <p className="text-xs text-[#4B5E50]">
+              Initialize the default telemetry sensors for Zone A (Paddy Delta), Zone B (Kongu Drip Tomato), and Zone C (Mysuru Millet).
+            </p>
+          </div>
           <button
             type="button"
             disabled={seeding}
             onClick={() => void handleInitZones()}
-            className="px-5 py-2.5 rounded-xl bg-[#0f4c29] text-white text-xs font-semibold min-h-[42px]"
+            className="px-5 py-2.5 rounded-xl bg-[#0f4c29] disabled:opacity-50 text-white text-xs font-semibold min-h-[42px]"
           >
             {seeding ? "Initializing..." : "Provision Zone A, B & C"}
           </button>
         </div>
       ) : (
         <>
-          {/* Zone A, B, C Interactive Control Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {zones.map((zone) => {
               const isBusy = busyZoneId === zone.id;
               const lowMoisture = zone.soilMoisturePct < zone.moistureThresholdPct;
+
               return (
                 <div
                   key={zone.id}
-                  className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-5 flex flex-col justify-between space-y-4"
+                  className={`rounded-2xl border p-5 space-y-4 shadow-sm flex flex-col justify-between ${
+                    lowMoisture ? "border-[#F59E0B] bg-[#FFFBEB]/40" : "border-[#DCE8DC] bg-white"
+                  }`}
                 >
-                  <div>
+                  <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="text-xs font-semibold text-[#0f4c29] uppercase tracking-wider">
-                          {zone.zoneName}
-                        </span>
-                        <h3 className="font-display text-lg font-bold text-[#0f172a]">
-                          {zone.cropName}
-                        </h3>
-                        <p className="text-xs text-[#64748B]">{zone.locationLabel}</p>
+                        <span className="text-[11px] font-mono text-[#5E7263]">{zone.locationLabel}</span>
+                        <h3 className="font-display text-base font-bold text-[#0F1F14]">{zone.zoneName} · {zone.cropName}</h3>
                       </div>
+
                       <button
                         type="button"
                         disabled={isBusy}
@@ -220,75 +218,36 @@ export function FieldTelemetryManager({
                       </button>
                     </div>
 
-                    {/* Primary Readings */}
-                    <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-[#EEF4EE]">
-                      <div>
-                        <p className="text-[11px] text-[#64748B] flex items-center gap-1">
-                          <Droplets className="w-3 h-3 text-[#0f4c29]" />
-                          <span>Soil Moisture</span>
-                        </p>
-                        <p
-                          className={`font-mono tabular-nums text-2xl font-bold mt-0.5 ${
-                            lowMoisture ? "text-[#f59e0b]" : "text-[#0f4c29]"
-                          }`}
-                        >
-                          {zone.soilMoisturePct}%
-                        </p>
-                        <p className="text-[11px] text-[#64748B] font-mono tabular-nums">
-                          Target ≥ {zone.moistureThresholdPct}%
-                        </p>
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <div className="rounded-xl border border-[#DCE8DC] bg-[#F7FAF7] p-3 text-center">
+                        <p className="text-[10px] font-semibold uppercase text-[#5E7263]">Soil Moisture</p>
+                        <p className="text-xl font-bold text-[#0F1F14]">{zone.soilMoisturePct}%</p>
+                        <p className="text-[10px] text-[#5E7263]">Target &gt; {zone.moistureThresholdPct}%</p>
                       </div>
-                      <div>
-                        <p className="text-[11px] text-[#64748B] flex items-center gap-1">
-                          <Thermometer className="w-3 h-3 text-[#f59e0b]" />
-                          <span>Soil Temp & pH</span>
-                        </p>
-                        <p className="font-mono tabular-nums text-lg font-bold text-[#0f172a] mt-0.5">
-                          {zone.temperatureC.toFixed(1)}°C
-                        </p>
-                        <p className="text-[11px] text-[#64748B] font-mono tabular-nums">
-                          pH {zone.soilPh.toFixed(1)} · {zone.flowRateLpm} L/min
-                        </p>
+
+                      <div className="rounded-xl border border-[#DCE8DC] bg-[#F7FAF7] p-3 text-center">
+                        <p className="text-[10px] font-semibold uppercase text-[#5E7263]">Soil Temperature</p>
+                        <p className="text-xl font-bold text-[#0F1F14]">{zone.temperatureC}°C</p>
+                        <p className="text-[10px] text-[#5E7263]">pH {zone.soilPh}</p>
                       </div>
                     </div>
 
-                    {/* NPK Strip */}
-                    <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-[#EEF4EE] text-center">
-                      <div className="py-1.5 rounded-lg bg-[#f5f9f6]">
-                        <p className="text-[10px] font-semibold text-[#64748B]">N (mg/kg)</p>
-                        <p className="font-mono tabular-nums text-sm font-bold text-[#0f172a]">
-                          {zone.nitrogenMgKg}
-                        </p>
-                      </div>
-                      <div className="py-1.5 rounded-lg bg-[#f5f9f6]">
-                        <p className="text-[10px] font-semibold text-[#64748B]">P (mg/kg)</p>
-                        <p className="font-mono tabular-nums text-sm font-bold text-[#0f172a]">
-                          {zone.phosphorusMgKg}
-                        </p>
-                      </div>
-                      <div className="py-1.5 rounded-lg bg-[#f5f9f6]">
-                        <p className="text-[10px] font-semibold text-[#64748B]">K (mg/kg)</p>
-                        <p className="font-mono tabular-nums text-sm font-bold text-[#0f172a]">
-                          {zone.potassiumMgKg}
-                        </p>
+                    <div className="rounded-xl border border-[#E2ECE2] p-3 text-xs space-y-1">
+                      <p className="font-semibold text-[#0F4C29]">NPK Macronutrients (mg/kg):</p>
+                      <div className="flex justify-between font-mono text-[#334438]">
+                        <span>N: {zone.nitrogenMgKg}</span>
+                        <span>P: {zone.phosphorusMgKg}</span>
+                        <span>K: {zone.potassiumMgKg}</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Remote Valve Control */}
                   <div className="pt-3 border-t border-[#EEF4EE] flex items-center justify-between gap-3">
-                    <div className="text-xs">
-                      <p className="font-semibold text-[#0f172a] flex items-center gap-1.5">
-                        <Gauge className="w-3.5 h-3.5 text-[#0f4c29]" />
-                        <span>Drip Valve Status</span>
-                      </p>
-                      <p
-                        className={`font-mono text-[11px] font-semibold ${
-                          zone.valveOpen ? "text-[#16A34A]" : "text-[#64748B]"
-                        }`}
-                      >
-                        {zone.valveOpen ? "OPEN · PUMP RUNNING" : "CLOSED · STANDBY"}
-                      </p>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className={`w-2.5 h-2.5 rounded-full ${zone.valveOpen ? "bg-[#16A34A] animate-pulse" : "bg-[#CBD8CB]"}`} />
+                      <span className="font-semibold text-[#334438]">
+                        Valve: {zone.valveOpen ? `OPEN (${zone.flowRateLpm} Lpm)` : "CLOSED"}
+                      </span>
                     </div>
 
                     <button
@@ -302,9 +261,7 @@ export function FieldTelemetryManager({
                       }`}
                     >
                       <Power className="w-3.5 h-3.5" />
-                      <span>
-                        {isBusy ? "Syncing..." : zone.valveOpen ? "Close Valve" : "Open Valve"}
-                      </span>
+                      <span>{isBusy ? "Updating..." : zone.valveOpen ? "Close Valve" : "Open Valve"}</span>
                     </button>
                   </div>
                 </div>
@@ -312,74 +269,44 @@ export function FieldTelemetryManager({
             })}
           </div>
 
-          {/* Recharts Live Telemetry Graphs */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-5">
-              <div className="mb-4">
-                <h3 className="font-display text-base font-bold text-[#0f172a]">
-                  Soil Moisture Trend (%) — Zones A, B & C
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  Real-time rootzone moisture curve synced from live sensor samples
-                </p>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
+            <div className="rounded-2xl border border-[#DCE8DC] bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold text-[#0F1F14]">Root-Zone Soil Moisture Trend</h3>
+                <span className="text-xs text-[#5E7263]">Percentage (%)</span>
               </div>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={moistureTimelineData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <AreaChart data={moistureTimelineData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF4EE" />
-                    <XAxis dataKey="time" tick={{ fontSize: 11, fill: "#64748B" }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#64748B" }} />
+                    <XAxis dataKey="time" stroke="#5E7263" fontSize={11} />
+                    <YAxis stroke="#5E7263" fontSize={11} domain={[0, 100]} />
                     <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Area
-                      type="monotone"
-                      dataKey="Zone A"
-                      stroke="#0f4c29"
-                      fill="#0f4c29"
-                      fillOpacity={0.14}
-                      strokeWidth={2}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="Zone B"
-                      stroke="#16A34A"
-                      fill="#16A34A"
-                      fillOpacity={0.12}
-                      strokeWidth={2}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="Zone C"
-                      stroke="#f59e0b"
-                      fill="#f59e0b"
-                      fillOpacity={0.15}
-                      strokeWidth={2}
-                    />
+                    <Legend />
+                    <Area type="monotone" dataKey="Zone A" stroke="#0f4c29" fill="#EAF5EC" strokeWidth={2} />
+                    <Area type="monotone" dataKey="Zone B" stroke="#D97706" fill="#FEF3C7" strokeWidth={2} />
+                    <Area type="monotone" dataKey="Zone C" stroke="#2563EB" fill="#EFF6FF" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#DCE8DC] bg-[#ffffff] p-5">
-              <div className="mb-4">
-                <h3 className="font-display text-base font-bold text-[#0f172a]">
-                  Live NPK Sensor Concentration (mg/kg)
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  Available soil Nitrogen (N), Phosphorus (P), and Potassium (K) per irrigation block
-                </p>
+            <div className="rounded-2xl border border-[#DCE8DC] bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold text-[#0F1F14]">Macronutrient NPK Balance</h3>
+                <span className="text-xs text-[#5E7263]">mg/kg</span>
               </div>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={npkComparisonData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <BarChart data={npkComparisonData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#EEF4EE" />
-                    <XAxis dataKey="zone" tick={{ fontSize: 11, fill: "#64748B" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#64748B" }} />
+                    <XAxis dataKey="zone" stroke="#5E7263" fontSize={11} />
+                    <YAxis stroke="#5E7263" fontSize={11} />
                     <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Bar dataKey="Nitrogen" fill="#0f4c29" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Phosphorus" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Potassium" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                    <Legend />
+                    <Bar dataKey="Nitrogen" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Phosphorus" fill="#D97706" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Potassium" fill="#2563EB" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

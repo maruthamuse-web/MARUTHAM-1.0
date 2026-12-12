@@ -1,4 +1,4 @@
-import type { SeedEligibilityRule, SeedScheme } from "./centralSchemes";
+import type { SeedEligibilityRule, SeedScheme } from "./centralSchemes.ts";
 
 export const NORTH_EAST_UT_SCHEMES: SeedScheme[] = [
   {

@@ -22,19 +22,35 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     return { hasError: true, message: display };
   }
 
+  private handleRecoverReload = async () => {
+    try {
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
+      }
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
+      }
+    } catch {
+      // Non-fatal recovery cleanup
+    }
+    window.location.reload();
+  };
+
   render() {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#F7FAF7] px-4">
-          <div className="max-w-lg w-full rounded-2xl border border-[#FECACA] bg-white p-6 space-y-4">
+          <div className="max-w-lg w-full rounded-2xl border border-[#FECACA] bg-white p-6 space-y-4 shadow-sm">
             <div className="flex items-center gap-2.5 text-[#991B1B]">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <h1 className="font-display text-lg font-bold">Application Error</h1>
             </div>
-            <p className="text-sm text-[#334438] leading-relaxed">{this.state.message}</p>
+            <p className="text-sm text-[#334438] leading-relaxed break-words">{this.state.message}</p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void this.handleRecoverReload()}
               className="px-4 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px]"
             >
               Reload MARUTHAM

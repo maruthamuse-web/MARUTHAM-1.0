@@ -1,6 +1,18 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import {
+  VERIFIED_MARKETPLACE_CATEGORIES,
+  VERIFIED_MARKETPLACE_PRODUCTS,
+  VERIFIED_MARKETPLACE_SELLERS,
+} from "../src/data/verifiedMarketplaceCatalog.ts";
+import type {
+  MarketplaceCartItem,
+  MarketplaceCategoryMeta,
+  MarketplaceProduct,
+  MarketplaceReview,
+  MarketplaceSeller,
+} from "../src/types/marutham.ts";
 
 export const DATA_DIR = path.resolve(process.cwd(), ".marutham_data");
 export const UPLOADS_DIR = path.resolve(DATA_DIR, "uploads");
@@ -18,6 +30,7 @@ export interface UserRecord {
   primaryCrops: string[];
   farmSizeAcres: number;
   role: "farmer" | "admin" | "super_admin";
+  accountStatus?: "active" | "disabled";
   permissions: string[];
   createdAt: string;
 }
@@ -116,6 +129,7 @@ export interface DiseaseInfoRecord {
 
 export interface MarketplaceListingRecord {
   id: string;
+  ownerUid?: string;
   title: string;
   category: string;
   priceInr: number;
@@ -125,6 +139,7 @@ export interface MarketplaceListingRecord {
   sellerName: string;
   sellerContact: string;
   description: string;
+  imageUrl?: string;
   status: "active" | "sold" | "archived";
   createdAt: string;
 }
@@ -141,6 +156,7 @@ export interface AdminActivityLogRecord {
 
 export interface FarmPlotRecord {
   id: string;
+  ownerUid?: string;
   plotName: string;
   cropName: string;
   areaAcres: number;
@@ -153,6 +169,7 @@ export interface FarmPlotRecord {
 
 export interface ExpenseRecord {
   id: string;
+  ownerUid?: string;
   date: string;
   cropName: string;
   type: "expense" | "income";
@@ -163,6 +180,7 @@ export interface ExpenseRecord {
 
 export interface CommunityPostRecord {
   id: string;
+  authorUid?: string;
   authorName: string;
   district: string;
   cropTag: string;
@@ -174,6 +192,7 @@ export interface CommunityPostRecord {
 
 export interface ExpertQuestionRecord {
   id: string;
+  farmerUid?: string;
   farmerName: string;
   crop: string;
   district: string;
@@ -188,6 +207,67 @@ export interface PasswordResetRecord {
   email: string;
   token: string;
   expiresAt: number;
+}
+
+export interface AiRuntimeConfigRecord {
+  id: "runtime";
+  enabled: boolean;
+  primaryProvider: "gemini" | "openai_compatible";
+  primaryModel: string;
+  fallbackProvider: "none" | "gemini" | "openai_compatible";
+  fallbackModel: string;
+  rateLimitPerMinute: number;
+  systemGuidanceNote: string;
+  updatedByEmail: string;
+  updatedAt: string;
+}
+
+export interface IrrigationObservationRecord {
+  id: string;
+  ownerUid: string;
+  observedAt: string;
+  state: string;
+  district: string;
+  cropName: string;
+  growthStage: string;
+  soilType: string;
+  observedRainfallMm: number;
+  forecastRainfall24hMm: number;
+  soilMoisturePct: number;
+  waterloggingObserved: boolean;
+  scheduledDateReached: boolean;
+  irrigationAppliedLitres: number;
+  recommendationStatus: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface DeletedMessageRecord {
+  id: string;
+  sourceModule: "notifications" | "community_post" | "community_reply" | "expert_question" | "marketplace_listing";
+  originalId: string;
+  parentPostId?: string;
+  titleOrPreview: string;
+  authorName?: string;
+  payloadSnapshot: Record<string, unknown>;
+  deletedByAdminId: string;
+  deletedByAdminEmail: string;
+  deletionReason: string;
+  deletedAt: string;
+  restoredAt?: string;
+  restoredByEmail?: string;
+  permanentlyPurgedAt?: string;
+}
+
+export interface SmartFarmerDataProfileRecord {
+  uid: string;
+  email: string;
+  consentGiven: boolean;
+  consentTimestamp: string | null;
+  language?: string;
+  answers: Record<string, unknown>;
+  skippedFields: string[];
+  updatedAt: string;
 }
 
 export interface DatabaseState {
@@ -206,6 +286,61 @@ export interface DatabaseState {
   communityPosts: CommunityPostRecord[];
   expertQuestions: ExpertQuestionRecord[];
   passwordResets: PasswordResetRecord[];
+  aiConfig?: AiRuntimeConfigRecord;
+  irrigationObservations?: IrrigationObservationRecord[];
+  deletedMessages?: DeletedMessageRecord[];
+  smartDataProfiles?: Record<string, SmartFarmerDataProfileRecord>;
+  i18nConfig?: I18nConfigRecord;
+  marketplaceCatalogCategories: MarketplaceCategoryMeta[];
+  marketplaceSellers: MarketplaceSeller[];
+  marketplaceCatalogProducts: MarketplaceProduct[];
+  marketplaceProductReviews: MarketplaceReview[];
+  marketplaceUserPrefs: Record<
+    string,
+    {
+      wishlistProductIds: string[];
+      cartItems: MarketplaceCartItem[];
+    }
+  >;
+}
+
+export interface I18nConfigRecord {
+  enabledLanguages: string[];
+  overrides: Record<string, Record<string, string>>;
+  customKeys: Array<{
+    key: string;
+    description?: string;
+    en: string;
+    createdAt: string;
+    updatedBy?: string;
+  }>;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export const DEFAULT_ENABLED_LANGUAGES = [
+  "English",
+  "Tamil",
+  "Hindi",
+  "Telugu",
+  "Kannada",
+  "Malayalam",
+  "Marathi",
+  "Bengali",
+  "Punjabi",
+  "Gujarati",
+  "Assamese",
+  "Odia",
+];
+
+export function getDefaultI18nConfig(): I18nConfigRecord {
+  return {
+    enabledLanguages: [...DEFAULT_ENABLED_LANGUAGES],
+    overrides: {},
+    customKeys: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: "system",
+  };
 }
 
 function ensureDirs() {
@@ -603,6 +738,37 @@ function createInitialState(): DatabaseState {
       },
     ],
     passwordResets: [],
+    aiConfig: {
+      id: "runtime",
+      enabled: true,
+      primaryProvider: "gemini",
+      primaryModel: "gemini-4-hydrogen",
+      fallbackProvider: "none",
+      fallbackModel: "gemini-3.1-flash-lite",
+      rateLimitPerMinute: 30,
+      systemGuidanceNote: "",
+      updatedByEmail: "system",
+      updatedAt: now,
+    },
+    marketplaceCatalogCategories: VERIFIED_MARKETPLACE_CATEGORIES.map((c) => ({ ...c })),
+    marketplaceSellers: VERIFIED_MARKETPLACE_SELLERS.map((s) => ({ ...s })),
+    marketplaceCatalogProducts: VERIFIED_MARKETPLACE_PRODUCTS.map((p) => ({
+      ...p,
+      images: [...p.images],
+      specifications: { ...p.specifications },
+      targetCrops: [...p.targetCrops],
+      targetStates: [...p.targetStates],
+      soilTypes: [...p.soilTypes],
+      farmingRequirements: [...p.farmingRequirements],
+      seasonality: [...p.seasonality],
+      retailerOffers: p.retailerOffers.map((o) => ({ ...o })),
+    })),
+    marketplaceProductReviews: [],
+    marketplaceUserPrefs: {},
+    irrigationObservations: [],
+    deletedMessages: [],
+    smartDataProfiles: {},
+    i18nConfig: getDefaultI18nConfig(),
   };
 }
 
@@ -652,14 +818,125 @@ function deduplicateUsers(state: DatabaseState): boolean {
   return changed;
 }
 
+export function getDefaultAiConfig(): AiRuntimeConfigRecord {
+  return {
+    id: "runtime",
+    enabled: true,
+    primaryProvider: "gemini",
+    primaryModel: "gemini-4-hydrogen",
+    fallbackProvider: "gemini",
+    fallbackModel: "gemini-3.1-flash-lite",
+    rateLimitPerMinute: 30,
+    systemGuidanceNote: "",
+    updatedByEmail: "system",
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function backfillMarketplaceState(state: DatabaseState): boolean {
+  let dirty = false;
+  if (!Array.isArray(state.marketplaceCatalogCategories) || state.marketplaceCatalogCategories.length === 0) {
+    state.marketplaceCatalogCategories = VERIFIED_MARKETPLACE_CATEGORIES.map((c) => ({ ...c }));
+    dirty = true;
+  }
+  if (!Array.isArray(state.marketplaceSellers) || state.marketplaceSellers.length === 0) {
+    state.marketplaceSellers = VERIFIED_MARKETPLACE_SELLERS.map((s) => ({ ...s }));
+    dirty = true;
+  }
+  if (!Array.isArray(state.marketplaceCatalogProducts) || state.marketplaceCatalogProducts.length === 0) {
+    state.marketplaceCatalogProducts = VERIFIED_MARKETPLACE_PRODUCTS.map((p) => ({
+      ...p,
+      images: [...p.images],
+      specifications: { ...p.specifications },
+      targetCrops: [...p.targetCrops],
+      targetStates: [...p.targetStates],
+      soilTypes: [...p.soilTypes],
+      farmingRequirements: [...p.farmingRequirements],
+      seasonality: [...p.seasonality],
+      retailerOffers: p.retailerOffers.map((o) => ({ ...o })),
+    }));
+    dirty = true;
+  }
+  if (!Array.isArray(state.marketplaceProductReviews)) {
+    state.marketplaceProductReviews = [];
+    dirty = true;
+  }
+  if (!state.marketplaceUserPrefs || typeof state.marketplaceUserPrefs !== "object") {
+    state.marketplaceUserPrefs = {};
+    dirty = true;
+  }
+  return dirty;
+}
+
 export function readDb(): DatabaseState {
   ensureDirs();
-  if (memoryState) return memoryState;
+  if (memoryState) {
+    let dirty = false;
+    if (!memoryState.aiConfig) {
+      memoryState.aiConfig = getDefaultAiConfig();
+      dirty = true;
+    } else if (memoryState.aiConfig.fallbackProvider === "none") {
+      memoryState.aiConfig.fallbackProvider = "gemini";
+      memoryState.aiConfig.fallbackModel = "gemini-3.1-flash-lite";
+      dirty = true;
+    }
+    if (backfillMarketplaceState(memoryState)) {
+      dirty = true;
+    }
+    if (!Array.isArray(memoryState.irrigationObservations)) {
+      memoryState.irrigationObservations = [];
+      dirty = true;
+    }
+    if (!Array.isArray(memoryState.deletedMessages)) {
+      memoryState.deletedMessages = [];
+      dirty = true;
+    }
+    if (!memoryState.smartDataProfiles || typeof memoryState.smartDataProfiles !== "object") {
+      memoryState.smartDataProfiles = {};
+      dirty = true;
+    }
+    if (!memoryState.i18nConfig || !Array.isArray(memoryState.i18nConfig.enabledLanguages)) {
+      memoryState.i18nConfig = getDefaultI18nConfig();
+      dirty = true;
+    }
+    if (dirty) {
+      writeDb(memoryState);
+    }
+    return memoryState;
+  }
   if (fs.existsSync(DB_FILE)) {
     try {
       const raw = fs.readFileSync(DB_FILE, "utf-8");
       memoryState = JSON.parse(raw) as DatabaseState;
-      if (deduplicateUsers(memoryState)) {
+      let dirty = deduplicateUsers(memoryState);
+      if (!memoryState.aiConfig) {
+        memoryState.aiConfig = getDefaultAiConfig();
+        dirty = true;
+      } else if (memoryState.aiConfig.fallbackProvider === "none") {
+        memoryState.aiConfig.fallbackProvider = "gemini";
+        memoryState.aiConfig.fallbackModel = "gemini-3.1-flash-lite";
+        dirty = true;
+      }
+      if (backfillMarketplaceState(memoryState)) {
+        dirty = true;
+      }
+      if (!Array.isArray(memoryState.irrigationObservations)) {
+        memoryState.irrigationObservations = [];
+        dirty = true;
+      }
+      if (!Array.isArray(memoryState.deletedMessages)) {
+        memoryState.deletedMessages = [];
+        dirty = true;
+      }
+      if (!memoryState.smartDataProfiles || typeof memoryState.smartDataProfiles !== "object") {
+        memoryState.smartDataProfiles = {};
+        dirty = true;
+      }
+      if (!memoryState.i18nConfig || !Array.isArray(memoryState.i18nConfig.enabledLanguages)) {
+        memoryState.i18nConfig = getDefaultI18nConfig();
+        dirty = true;
+      }
+      if (dirty) {
         writeDb(memoryState);
       }
       return memoryState;

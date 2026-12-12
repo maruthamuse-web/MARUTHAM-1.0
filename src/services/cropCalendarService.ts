@@ -13,6 +13,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
+import { safeRandomId } from "../utils/runtimeHelpers";
 import {
   ADDITIONAL_CALENDAR_CROPS,
   ALL_STATE_CROP_MAPPINGS,
@@ -48,10 +49,11 @@ import {
   sanitizeText,
   timestampToIso,
 } from "./firebase";
+import { notifyFarmersOnAdminContentChange } from "./notificationService";
 import { logPersonalizedAdminActivity } from "./personalizedFirestoreService";
 
 function makeSafeId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID()}`;
+  return safeRandomId(prefix);
 }
 
 function handleSnapErr(
@@ -979,6 +981,18 @@ export async function saveStateCropMappingInFirebase(
     id,
     `Updated crop calendar mapping for ${mapping.state}`
   );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "crop_calendar_updates",
+      title: `Crop Calendar Updated for ${mapping.state}`,
+      message: `${mapping.seasonsSummary.slice(0, 160)} (${mapping.crops.slice(0, 5).join(", ")}).`,
+      targetState: mapping.state,
+      actionPath: "/crop-calendar",
+      relatedContentType: "state_crop_mapping",
+      relatedContentId: id,
+    },
+    actor
+  );
 }
 
 export async function saveDistrictCropMappingInFirebase(
@@ -1019,6 +1033,19 @@ export async function saveDistrictCropMappingInFirebase(
     id,
     `Saved district crop mapping for ${mapping.district}, ${mapping.state}`
   );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "crop_calendar_updates",
+      title: `District Sowing Advisory: ${mapping.district}`,
+      message: `${mapping.sowingWindowNotes.slice(0, 170)}`,
+      targetState: mapping.state,
+      targetDistrict: mapping.district,
+      actionPath: "/crop-calendar",
+      relatedContentType: "district_crop_mapping",
+      relatedContentId: id,
+    },
+    actor
+  );
 }
 
 export async function saveCropCalendarTemplateInFirebase(
@@ -1051,6 +1078,21 @@ export async function saveCropCalendarTemplateInFirebase(
     id,
     `Saved calendar template "${tpl.cropName}" (${tpl.steps.length} activities)`
   );
+  if ((tpl.status || "published") === "published") {
+    void notifyFarmersOnAdminContentChange(
+      {
+        category: "crop_calendar_updates",
+        title: `New ${tpl.season || "Seasonal"} Crop Calendar: ${tpl.cropName}`,
+        message: `${tpl.steps.length}-stage seasonal schedule (${tpl.durationDays} days) is now available in Smart Crop Calendar.`,
+        targetState: tpl.applicableStates.length === 1 ? tpl.applicableStates[0] : "All",
+        targetCrop: tpl.cropName,
+        actionPath: "/crop-calendar",
+        relatedContentType: "crop_calendar_template",
+        relatedContentId: id,
+      },
+      actor
+    );
+  }
 }
 
 export async function deleteCropCalendarTemplateInFirebase(

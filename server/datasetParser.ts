@@ -33,6 +33,25 @@ function splitCsvLine(line: string): string[] {
   return result;
 }
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function sanitizeKeyName(raw: string, fallback: string): string {
+  const cleaned = String(raw || "").trim();
+  if (!cleaned || FORBIDDEN_KEYS.has(cleaned)) return fallback;
+  return cleaned;
+}
+
+function sanitizeParsedRecord(row: Record<string, unknown>): Record<string, unknown> {
+  const safe: Record<string, unknown> = Object.create(null);
+  let idx = 1;
+  for (const [key, val] of Object.entries(row)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    safe[sanitizeKeyName(key, `column_${idx}`)] = val;
+    idx++;
+  }
+  return { ...safe };
+}
+
 export async function parseUploadedDataset(
   buffer: Buffer,
   fileName: string,
@@ -46,7 +65,7 @@ export async function parseUploadedDataset(
     if (lines.length === 0) {
       return { fileType: "csv", rowCount: 0, schemaColumns: [], previewRows: [] };
     }
-    const headers = splitCsvLine(lines[0]);
+    const headers = splitCsvLine(lines[0]).map((h, idx) => sanitizeKeyName(h, `column_${idx + 1}`));
     const dataLines = lines.slice(1);
     const previewRows = dataLines.slice(0, 8).map((line) => {
       const vals = splitCsvLine(line);
@@ -71,7 +90,8 @@ export async function parseUploadedDataset(
       return { fileType: ext, rowCount: 0, schemaColumns: [], previewRows: [] };
     }
     const sheet = workbook.Sheets[firstSheetName];
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+    const rows = rawRows.map(sanitizeParsedRecord);
     const schemaColumns = rows.length > 0 ? Object.keys(rows[0]) : [];
     return {
       fileType: ext,
@@ -90,7 +110,7 @@ export async function parseUploadedDataset(
       : [{ value: parsed }];
     const normalized = rows.map((item) =>
       typeof item === "object" && item !== null
-        ? (item as Record<string, unknown>)
+        ? sanitizeParsedRecord(item as Record<string, unknown>)
         : { value: item }
     );
     const schemaColumns = normalized.length > 0 ? Object.keys(normalized[0]) : [];

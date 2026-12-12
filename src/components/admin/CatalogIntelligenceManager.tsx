@@ -141,7 +141,7 @@ export function CatalogIntelligenceManager({ user, schemes, onNotice, onError }:
   const [notifForm, setNotifForm] = useState({
     targetState: "All",
     targetDistrict: "All",
-    category: "crop_advisory" as NotificationItem["category"],
+    category: "new_farming_resources" as NotificationItem["category"],
     title: "",
     message: "",
     actionPath: "/crop-library",
@@ -1022,11 +1022,16 @@ export function CatalogIntelligenceManager({ user, schemes, onNotice, onError }:
             }
             className="px-3 py-2 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[42px]"
           >
-            <option value="crop_advisory">Crop Advisory</option>
-            <option value="weather">Weather Alert</option>
-            <option value="scheme">Government Scheme</option>
-            <option value="market">Market Advisory</option>
-            <option value="system">System / Farm Update</option>
+            <option value="general_announcement">General Announcement</option>
+            <option value="government_schemes">Government Schemes</option>
+            <option value="weather_alerts">Weather Alerts</option>
+            <option value="crop_disease_alerts">Crop Disease Alerts</option>
+            <option value="pest_weed_alerts">Pest and Weed Alerts</option>
+            <option value="marketplace_updates">Marketplace Updates</option>
+            <option value="new_farming_resources">New Farming Resources</option>
+            <option value="crop_calendar_updates">Crop Calendar Updates</option>
+            <option value="irrigation_alerts">Irrigation Alerts</option>
+            <option value="important_admin_messages">Important Admin Messages</option>
           </select>
 
           <input

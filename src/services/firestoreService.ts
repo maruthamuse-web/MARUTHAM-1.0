@@ -15,6 +15,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { safeRandomId } from "../utils/runtimeHelpers";
 import type {
   AdminActivityLog,
   AuthUser,
@@ -31,6 +32,7 @@ import type {
   FarmPlot,
   LandOwnershipType,
   MarketplaceListing,
+  PreferredLanguage,
   RationCardCategory,
   UserRole,
 } from "../types/marutham";
@@ -46,6 +48,7 @@ import {
   storage,
   timestampToIso,
 } from "./firebase";
+import { notifyFarmersOnAdminContentChange } from "./notificationService";
 import { ensurePersonalizedCatalogSeeded } from "./personalizedFirestoreService";
 import { logAuthActivityEventInFirebase } from "./sessionService";
 
@@ -289,7 +292,7 @@ const INITIAL_DISEASES: Array<Omit<DiseaseInfo, "updatedAt">> = [
 ];
 
 function makeSafeId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID()}`;
+  return safeRandomId(prefix);
 }
 
 function sanitizeSafeFileName(originalName: string): string {
@@ -422,6 +425,12 @@ function mapDatasetDoc(raw: Record<string, unknown>, id: string): DatasetItem {
     downloadUrl: typeof raw.downloadUrl === "string" ? raw.downloadUrl : undefined,
     processingStatus: (raw.processingStatus as DatasetItem["processingStatus"]) || "parsed_ready_for_ml",
     rowCount: Number(raw.rowCount) || 0,
+    duplicateRowsSkipped: Number(raw.duplicateRowsSkipped) || 0,
+    contentHash: typeof raw.contentHash === "string" ? raw.contentHash : undefined,
+    source: typeof raw.source === "string" ? raw.source : undefined,
+    sourceUrl: typeof raw.sourceUrl === "string" ? raw.sourceUrl : undefined,
+    region: typeof raw.region === "string" ? raw.region : undefined,
+    isActive: typeof raw.isActive === "boolean" ? raw.isActive : true,
     schemaColumns: Array.isArray(raw.schemaColumns) ? raw.schemaColumns.map(String) : [],
     previewRows: Array.isArray(raw.previewRows) ? (raw.previewRows as Array<Record<string, unknown>>) : [],
     archiveEntries: Array.isArray(raw.archiveEntries) ? raw.archiveEntries.map(String) : undefined,
@@ -944,40 +953,105 @@ export function subscribeAdminUsersAndLogs(
   onLogs: (logs: AdminActivityLog[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
+  const userDocs = new Map<string, Record<string, unknown>>();
+  const farmerDocs = new Map<string, Record<string, unknown>>();
+
+  const emitMergedUsers = () => {
+    const allIds = new Set<string>([...userDocs.keys(), ...farmerDocs.keys()]);
+    const merged: AuthUser[] = [];
+    for (const id of allIds) {
+      const u = userDocs.get(id) || {};
+      const f = farmerDocs.get(id) || {};
+      const rawCrops =
+        (Array.isArray(f.mainCrops) && f.mainCrops.length > 0 ? f.mainCrops : undefined) ||
+        (Array.isArray(u.primaryCrops) ? u.primaryCrops : []);
+      const role = (u.role as UserRole) || "farmer";
+      merged.push({
+        id: String(u.uid || f.uid || id),
+        email: String(u.email || f.email || ""),
+        fullName: String(u.fullName || f.fullName || "MARUTHAM User"),
+        role,
+        permissions: Array.isArray(u.permissions)
+          ? u.permissions.map(String)
+          : ["farmer:read", "farmer:write_own"],
+        district: typeof u.district === "string" && u.district ? u.district : String(f.district || ""),
+        state: typeof u.state === "string" && u.state ? u.state : String(f.state || ""),
+        taluk: typeof u.taluk === "string" && u.taluk ? u.taluk : String(f.taluk || ""),
+        village: typeof u.village === "string" && u.village ? u.village : String(f.village || ""),
+        pinCode: typeof u.pinCode === "string" && u.pinCode ? u.pinCode : String(f.pinCode || ""),
+        preferredLanguage: ((u.preferredLanguage as string) ||
+          (f.preferredLanguage as string) ||
+          "English") as PreferredLanguage,
+        phone: typeof u.phone === "string" && u.phone ? u.phone : String(f.phone || ""),
+        farmSizeAcres: Number(u.farmSizeAcres ?? f.totalFarmlandArea) || 0,
+        soilType: typeof u.soilType === "string" && u.soilType ? u.soilType : String(f.soilType || ""),
+        irrigationAvailability:
+          typeof u.irrigationAvailability === "string" && u.irrigationAvailability
+            ? u.irrigationAvailability
+            : String(f.irrigationAvailability || ""),
+        mainCrops: Array.isArray(rawCrops) ? rawCrops.map(String) : [],
+        farmingType:
+          typeof u.farmingType === "string" && u.farmingType ? u.farmingType : String(f.farmingType || ""),
+        farmerCategory:
+          typeof u.farmerCategory === "string" && u.farmerCategory
+            ? u.farmerCategory
+            : String(f.farmerCategory || ""),
+        landOwnershipType: (typeof u.landOwnershipType === "string"
+          ? u.landOwnershipType
+          : typeof f.landOwnershipType === "string"
+          ? f.landOwnershipType
+          : "Owner") as LandOwnershipType,
+        rationCardCategory: (typeof u.rationCardCategory === "string"
+          ? u.rationCardCategory
+          : typeof f.rationCardCategory === "string"
+          ? f.rationCardCategory
+          : "Prefer not to say") as RationCardCategory,
+        accountStatus:
+          u.accountStatus === "disabled" || f.accountStatus === "disabled" ? "disabled" : "active",
+        lastLoginAt:
+          typeof u.lastLoginAt === "string" && u.lastLoginAt
+            ? u.lastLoginAt
+            : typeof f.lastLoginAt === "string"
+            ? f.lastLoginAt
+            : "",
+        lastLogoutAt:
+          typeof u.lastLogoutAt === "string" && u.lastLogoutAt
+            ? u.lastLogoutAt
+            : typeof f.lastLogoutAt === "string"
+            ? f.lastLogoutAt
+            : "",
+        profileCompleted: Boolean(u.profileCompleted ?? f.profileCompleted),
+        createdAt: timestampToIso((u.createdAt || f.createdAt) as any),
+      });
+    }
+    merged.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    onUsers(merged);
+  };
+
   const unsubUsers = onSnapshot(
     query(collection(db, "users"), orderBy("createdAt", "desc")),
     (snap) => {
-      onUsers(
-        snap.docs.map((d) => {
-          const raw = d.data();
-          return {
-            id: String(raw.uid || d.id),
-            email: String(raw.email || ""),
-            fullName: String(raw.fullName || "MARUTHAM User"),
-            role: (raw.role as UserRole) || "farmer",
-            permissions: Array.isArray(raw.permissions) ? raw.permissions.map(String) : [],
-            district: typeof raw.district === "string" ? raw.district : "",
-            state: typeof raw.state === "string" ? raw.state : "",
-            taluk: typeof raw.taluk === "string" ? raw.taluk : "",
-            phone: typeof raw.phone === "string" ? raw.phone : "",
-            farmSizeAcres: Number(raw.farmSizeAcres) || 0,
-            landOwnershipType:
-              typeof raw.landOwnershipType === "string"
-                ? (raw.landOwnershipType as LandOwnershipType)
-                : "Owner",
-            rationCardCategory:
-              typeof raw.rationCardCategory === "string"
-                ? (raw.rationCardCategory as RationCardCategory)
-                : "Prefer not to say",
-            accountStatus: raw.accountStatus === "disabled" ? "disabled" : "active",
-            lastLoginAt: typeof raw.lastLoginAt === "string" ? raw.lastLoginAt : "",
-            lastLogoutAt: typeof raw.lastLogoutAt === "string" ? raw.lastLogoutAt : "",
-            createdAt: timestampToIso(raw.createdAt),
-          };
-        })
-      );
+      userDocs.clear();
+      snap.docs.forEach((d) => {
+        const raw = d.data();
+        userDocs.set(String(raw.uid || d.id), raw);
+      });
+      emitMergedUsers();
     },
     (err) => handleSnapshotError(err, OperationType.LIST, "users", onError)
+  );
+
+  const unsubFarmers = onSnapshot(
+    query(collection(db, "farmers"), orderBy("createdAt", "desc")),
+    (snap) => {
+      farmerDocs.clear();
+      snap.docs.forEach((d) => {
+        const raw = d.data();
+        farmerDocs.set(String(raw.uid || d.id), raw);
+      });
+      emitMergedUsers();
+    },
+    (err) => handleSnapshotError(err, OperationType.LIST, "farmers", onError)
   );
 
   const unsubLogs = onSnapshot(
@@ -1003,6 +1077,7 @@ export function subscribeAdminUsersAndLogs(
 
   return () => {
     unsubUsers();
+    unsubFarmers();
     unsubLogs();
   };
 }
@@ -1017,8 +1092,11 @@ export async function uploadDatasetToFirebase(params: {
   description: string;
   category: DatasetCategory;
   tags: string;
+  source?: string;
+  sourceUrl?: string;
+  region?: string;
   actor: AuthUser;
-}): Promise<{ datasetId: string; rowCount: number; targetModule: string }> {
+}): Promise<{ datasetId: string; rowCount: number; duplicateRowsSkipped: number; targetModule: string }> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error("Administrator sign-in required.");
 
@@ -1047,6 +1125,10 @@ export async function uploadDatasetToFirebase(params: {
     categorySlug: params.category.slug,
     tags: tagList,
     targetModule: params.category.targetModule,
+    source: sanitizeText(params.source || "", 200),
+    sourceUrl: sanitizeHttpUrl(params.sourceUrl || ""),
+    region: sanitizeText(params.region || "All India", 120),
+    isActive: true,
     fileName: sanitizeText(params.file.name, 240),
     fileType: sanitizeText(parsed.fileType, 32),
     mimeType: sanitizeText(params.file.type || "application/octet-stream", 160),
@@ -1056,6 +1138,8 @@ export async function uploadDatasetToFirebase(params: {
     downloadUrl: sanitizeText(downloadUrl, 1500),
     processingStatus: "parsed_ready_for_ml",
     rowCount: parsed.rowCount,
+    duplicateRowsSkipped: parsed.duplicateRowsSkipped,
+    contentHash: parsed.contentHash,
     schemaColumns: parsed.schemaColumns.slice(0, 100),
     previewRows: parsed.previewRows.slice(0, 25),
     version: 1,
@@ -1086,7 +1170,7 @@ export async function uploadDatasetToFirebase(params: {
       recordsParsed: parsed.rowCount,
       detectedColumns: parsed.schemaColumns.slice(0, 100),
       pipelineNotes:
-        "Uploaded to Firebase Storage, validated, and indexed in Firestore for MARUTHAM modules & downstream ML pipelines. No AI model weights modified automatically.",
+        `Uploaded to Firebase Storage, deduplicated (${parsed.duplicateRowsSkipped} duplicates skipped), and indexed in Firestore for ${params.category.targetModule}.`,
       errorMessage: null,
       startedAt: serverTimestamp(),
       completedAt: serverTimestamp(),
@@ -1101,17 +1185,60 @@ export async function uploadDatasetToFirebase(params: {
     "dataset.uploaded",
     "dataset",
     datasetId,
-    `Uploaded "${payload.name}" (${payload.fileName}, ${parsed.rowCount} records) for ${params.category.targetModule}`
+    `Uploaded "${payload.name}" (${payload.fileName}, ${parsed.rowCount} unique records, ${parsed.duplicateRowsSkipped} duplicates skipped) for ${params.category.targetModule}`
   );
 
-  return { datasetId, rowCount: parsed.rowCount, targetModule: params.category.targetModule };
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "new_farming_resources",
+      title: `New Dataset Published: ${payload.name}`,
+      message: `${parsed.rowCount} records added for ${params.category.targetModule}${
+        params.region && params.region !== "All India" ? ` (${params.region})` : ""
+      }.`,
+      targetState:
+        params.region && params.region !== "All India" ? String(params.region) : "All",
+      actionPath: "/crop-library",
+      relatedContentType: "dataset",
+      relatedContentId: datasetId,
+    },
+    params.actor
+  );
+
+  return {
+    datasetId,
+    rowCount: parsed.rowCount,
+    duplicateRowsSkipped: parsed.duplicateRowsSkipped,
+    targetModule: params.category.targetModule,
+  };
+}
+
+export async function toggleDatasetActiveStatusInFirebase(
+  datasetId: string,
+  isActive: boolean,
+  actor: AuthUser
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, "datasets", datasetId), {
+      isActive,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `datasets/${datasetId}`);
+  }
+  await logAdminActivityInFirebase(
+    actor.email,
+    "dataset.status_toggled",
+    "dataset",
+    datasetId,
+    `${isActive ? "Activated" : "Deactivated"} dataset ${datasetId}`
+  );
 }
 
 export async function replaceDatasetInFirebase(params: {
   dataset: DatasetItem;
   file: File;
   actor: AuthUser;
-}): Promise<{ version: number; fileName: string }> {
+}): Promise<{ version: number; fileName: string; duplicateRowsSkipped: number }> {
   const parsed = await parseDatasetFileInBrowser(params.file);
   const safeName = sanitizeSafeFileName(params.file.name);
   const storagePath = `datasets/${params.dataset.categorySlug}/${Date.now()}_${safeName}`;
@@ -1139,6 +1266,8 @@ export async function replaceDatasetInFirebase(params: {
     storagePath: sanitizeText(storagePath, 400),
     downloadUrl: sanitizeText(downloadUrl, 1500),
     rowCount: parsed.rowCount,
+    duplicateRowsSkipped: parsed.duplicateRowsSkipped,
+    contentHash: parsed.contentHash,
     schemaColumns: parsed.schemaColumns.slice(0, 100),
     previewRows: parsed.previewRows.slice(0, 25),
     version: nextVersion,
@@ -1166,7 +1295,7 @@ export async function replaceDatasetInFirebase(params: {
       status: "parsed_ready_for_ml",
       recordsParsed: parsed.rowCount,
       detectedColumns: parsed.schemaColumns.slice(0, 100),
-      pipelineNotes: `Replaced with v${nextVersion} (${params.file.name}) in Firebase Storage. Ready for downstream ML pipeline.`,
+      pipelineNotes: `Replaced with v${nextVersion} (${params.file.name}, ${parsed.duplicateRowsSkipped} duplicates skipped) in Firebase Storage.`,
       errorMessage: null,
       startedAt: serverTimestamp(),
       completedAt: serverTimestamp(),
@@ -1184,7 +1313,23 @@ export async function replaceDatasetInFirebase(params: {
     `Replaced "${params.dataset.name}" with v${nextVersion} (${params.file.name})`
   );
 
-  return { version: nextVersion, fileName: params.file.name };
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "new_farming_resources",
+      title: `Dataset Updated (v${nextVersion}): ${params.dataset.name}`,
+      message: `Updated ${params.dataset.targetModule} dataset with ${parsed.rowCount} refreshed records.`,
+      targetState:
+        params.dataset.region && params.dataset.region !== "All India"
+          ? params.dataset.region
+          : "All",
+      actionPath: "/crop-library",
+      relatedContentType: "dataset",
+      relatedContentId: params.dataset.id,
+    },
+    params.actor
+  );
+
+  return { version: nextVersion, fileName: params.file.name, duplicateRowsSkipped: parsed.duplicateRowsSkipped };
 }
 
 export async function reprocessDatasetInFirebase(
@@ -1372,6 +1517,29 @@ export async function saveSchemeToFirebase(params: {
       `Published "${baseFields.title}"`
     );
   }
+
+  const rawState = (params.form.stateApplicability || "All India").trim();
+  const targetState =
+    !rawState || rawState.toLowerCase().includes("all india") || rawState.includes(",")
+      ? "All"
+      : rawState;
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "government_schemes",
+      title: params.editingScheme
+        ? `Government Scheme Updated: ${baseFields.title}`
+        : `New Government Scheme: ${baseFields.title}`,
+      message: `${String(baseFields.benefitSummary || "").slice(0, 180)}${
+        params.form.deadline ? ` (Deadline: ${params.form.deadline})` : ""
+      }`,
+      targetState,
+      actionPath: "/schemes",
+      relatedContentType: "scheme",
+      relatedContentId: id,
+    },
+    params.actor
+  );
+
   return id;
 }
 
@@ -1436,6 +1604,18 @@ export async function createCropInFirebase(
     id,
     `Added crop "${form.cropName}"`
   );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "new_farming_resources",
+      title: `New Crop Guide Added: ${form.cropName}`,
+      message: `${form.season} cultivation, ${form.soilType} soil, and fertilizer guidance now available in Crop Library.`,
+      targetCrop: form.cropName,
+      actionPath: "/crop-library",
+      relatedContentType: "crop",
+      relatedContentId: id,
+    },
+    actor
+  );
 }
 
 export async function deleteCropFromFirebase(cropId: string, actor: AuthUser): Promise<void> {
@@ -1484,6 +1664,19 @@ export async function createDiseaseInFirebase(
     id,
     `Added disease "${form.diseaseName}"`
   );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: form.pathogenType === "Pest" ? "pest_weed_alerts" : "crop_disease_alerts",
+      priority: form.severity === "High" ? "critical" : "high",
+      title: `${form.pathogenType} Alert: ${form.diseaseName} (${form.affectedCrop})`,
+      message: `${form.symptoms.slice(0, 160)}. Check organic & chemical control steps in Crop Doctor.`,
+      targetCrop: form.affectedCrop,
+      actionPath: form.pathogenType === "Pest" ? "/pest-library" : "/crop-doctor",
+      relatedContentType: "disease",
+      relatedContentId: id,
+    },
+    actor
+  );
 }
 
 export async function deleteDiseaseFromFirebase(diseaseId: string, actor: AuthUser): Promise<void> {
@@ -1525,6 +1718,17 @@ export async function addMarketplaceCategoryInFirebase(
     "marketplace",
     clean,
     `Added marketplace category "${clean}"`
+  );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "marketplace_updates",
+      title: `New Marketplace Category: ${clean}`,
+      message: `Explore verified agricultural inputs and equipment in the new "${clean}" category.`,
+      actionPath: "/marketplace",
+      relatedContentType: "marketplace_category",
+      relatedContentId: clean,
+    },
+    actor
   );
 }
 
@@ -1865,6 +2069,29 @@ export async function replyCommunityPostInFirebase(
   }
 }
 
+export async function deleteCommunityReplyFromFirebase(
+  post: CommunityPost,
+  replyId: string,
+  actor: AuthUser
+): Promise<void> {
+  const nextReplies = (post.replies || []).filter((r) => r.id !== replyId);
+  try {
+    await updateDoc(doc(db, "communityPosts", post.id), {
+      replies: nextReplies,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `communityPosts/${post.id}`);
+  }
+  await logAdminActivityInFirebase(
+    actor.email,
+    "community_reply.deleted",
+    "communityPost",
+    `${post.id}/${replyId}`,
+    `Removed reply ${replyId} from community post`
+  );
+}
+
 export async function createExpertQuestionInFirebase(form: {
   farmerName: string;
   crop: string;
@@ -1916,6 +2143,59 @@ export async function answerExpertQuestionInFirebase(
     questionId,
     `Published specialist answer`
   );
+  void notifyFarmersOnAdminContentChange(
+    {
+      category: "new_farming_resources",
+      title: "New Specialist Q&A Advisory Published",
+      message: `${sanitizeText(answer, 160)}`,
+      actionPath: "/expert-connect",
+      relatedContentType: "expert_question",
+      relatedContentId: questionId,
+    },
+    actor
+  );
+}
+
+export async function deleteExpertQuestionInFirebase(questionId: string, actor: AuthUser): Promise<void> {
+  try {
+    await deleteDoc(doc(db, "expertQuestions", questionId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `expertQuestions/${questionId}`);
+  }
+  await logAdminActivityInFirebase(
+    actor.email,
+    "expert_question.deleted",
+    "expertQuestion",
+    questionId,
+    `Deleted expert question/message`
+  );
+}
+
+export async function restoreArchivedDocToFirebase(
+  sourceModule: string,
+  originalId: string,
+  payloadSnapshot: Record<string, unknown>,
+  actor: AuthUser
+): Promise<boolean> {
+  const collectionMap: Record<string, string> = {
+    notifications: "notifications",
+    community_post: "communityPosts",
+    expert_question: "expertQuestions",
+    marketplace_listing: "marketplaceListings",
+  };
+  const colName = collectionMap[sourceModule];
+  if (!colName) return false;
+  try {
+    await setDoc(doc(db, colName, originalId), {
+      ...payloadSnapshot,
+      id: originalId,
+      restoredByEmail: actor.email,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------

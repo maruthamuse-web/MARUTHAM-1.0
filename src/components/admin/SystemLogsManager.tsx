@@ -1,6 +1,7 @@
 import { Activity, RefreshCw, Search, Server } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { TelemetrySyncTransport } from "../../services/adminRealtimeService";
+import { apiFetch } from "../../services/apiClient";
 import type { ConnectionStatusResult } from "../../services/firebase";
 import type { AdminActivityLog } from "../../types/marutham";
 
@@ -31,11 +32,8 @@ export function SystemLogsManager({
     setCheckingHealth(true);
     try {
       await onRefreshConnection();
-      const res = await fetch("/api/system/status");
-      if (res.ok) {
-        const data = (await res.json()) as SystemApiHealth;
-        setApiHealth(data);
-      }
+      const data = await apiFetch<SystemApiHealth>("/api/system/status");
+      setApiHealth(data);
     } catch {
       // ignore offline check failure
     } finally {
@@ -54,13 +52,15 @@ export function SystemLogsManager({
       const actionLower = log.action.toLowerCase();
       const catOk =
         categoryFilter === "all" ||
+        (categoryFilter === "auth" &&
+          (actionLower.includes("login") || actionLower.includes("signup") || actionLower.includes("logout") || actionLower.includes("session"))) ||
         (categoryFilter === "mandi" && actionLower.includes("mandi")) ||
         (categoryFilter === "diagnostics" && actionLower.includes("diagnosis")) ||
         (categoryFilter === "iot" &&
           (actionLower.includes("valve") || actionLower.includes("telemetry") || actionLower.includes("zone"))) ||
         (categoryFilter === "datasets" &&
           (actionLower.includes("dataset") || actionLower.includes("scheme") || actionLower.includes("crop"))) ||
-        (categoryFilter === "users" && actionLower.includes("user"));
+        (categoryFilter === "users" && (actionLower.includes("user") || actionLower.includes("farmer")));
 
       const searchOk =
         !q ||
@@ -80,14 +80,14 @@ export function SystemLogsManager({
           <div className="flex items-center gap-2">
             <Server className="w-5 h-5 text-[#0f4c29]" />
             <h2 className="font-display text-base font-bold text-[#0f172a]">
-              Firebase & Backend API Health
+              Firebase &amp; Backend API Health
             </h2>
           </div>
           <button
             type="button"
             disabled={checkingHealth}
             onClick={() => void checkHealth()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#CBD8CB] text-xs font-semibold text-[#0f4c29] hover:bg-[#f5f9f6]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#CBD8CB] text-xs font-semibold text-[#0f4c29] hover:bg-[#f5f9f6] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? "animate-spin" : ""}`} />
             <span>{checkingHealth ? "Checking..." : "Run Health Probe"}</span>
@@ -153,11 +153,12 @@ export function SystemLogsManager({
               className="px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs bg-white min-h-[38px]"
             >
               <option value="all">All Events</option>
+              <option value="auth">Farmer &amp; Admin Logins</option>
               <option value="mandi">Mandi Prices</option>
               <option value="diagnostics">Crop Diagnostics AI</option>
-              <option value="iot">Field Telemetry & Valves</option>
-              <option value="datasets">Datasets, Schemes & Crops</option>
-              <option value="users">User & Role Changes</option>
+              <option value="iot">Field Telemetry &amp; Valves</option>
+              <option value="datasets">Datasets, Schemes &amp; Crops</option>
+              <option value="users">User &amp; Role Changes</option>
             </select>
 
             <div className="relative">

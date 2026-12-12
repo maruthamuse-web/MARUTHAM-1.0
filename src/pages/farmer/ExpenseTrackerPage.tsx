@@ -1,8 +1,10 @@
-import { AlertCircle, Plus, Trash2, Wallet } from "lucide-react";
+import { AlertCircle, CheckCircle2, Plus, Trash2, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { DEMO_EXPENSES } from "../../data/publicDemoData";
 import {
   createExpenseInFirebase,
   deleteExpenseFromFirebase,
@@ -12,6 +14,8 @@ import type { FarmExpense } from "../../types/marutham";
 
 export function ExpenseTrackerPage() {
   const { user, resendVerificationEmail, reloadCurrentUser } = useAuth();
+  const { t } = useLanguage();
+  const isPublicDemo = !user;
   const [entries, setEntries] = useState<FarmExpense[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -25,7 +29,11 @@ export function ExpenseTrackerPage() {
   });
 
   useEffect(() => {
-    if (!user || !user.emailVerified) {
+    if (!user) {
+      setEntries(DEMO_EXPENSES);
+      return;
+    }
+    if (!user.emailVerified) {
       setEntries([]);
       return;
     }
@@ -50,6 +58,21 @@ export function ExpenseTrackerPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.amountInr) return;
+    if (isPublicDemo) {
+      setEntries((prev) => [
+        {
+          id: `demo-exp-${Date.now()}`,
+          ownerUid: "public-demo",
+          ...form,
+          amountInr: Number(form.amountInr),
+          notes: form.notes || "Simulated locally in Public Demo Mode.",
+        },
+        ...prev,
+      ]);
+      setForm((f) => ({ ...f, amountInr: "", notes: "" }));
+      setNotice("Simulated transaction added locally in Demo Mode (live database unchanged).");
+      return;
+    }
     if (!user || !user.emailVerified) {
       setError("Please sign in with a verified farmer account to record farm expenses.");
       return;
@@ -67,6 +90,11 @@ export function ExpenseTrackerPage() {
   };
 
   const handleDelete = async (id: string) => {
+    if (isPublicDemo) {
+      setEntries((prev) => prev.filter((item) => item.id !== id));
+      setNotice("Simulated removing sample entry locally in Demo Mode.");
+      return;
+    }
     setError(null);
     try {
       await deleteExpenseFromFirebase(id);
@@ -78,23 +106,20 @@ export function ExpenseTrackerPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Farm Expense and Profit Tracker"
-        subtitle="Record seed, labor, fertilizer costs, and harvest sales to track exact net profit across seasons."
+        title={t("expense.title")}
+        subtitle={t("expense.subtitle")}
       />
 
-      {!user ? (
-        <div className="rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-3 mb-6">
-          <h2 className="font-display text-lg font-bold text-[#14532D]">
-            Sign in to view your private expense & profit ledger
-          </h2>
-          <p className="text-sm text-[#4B5E50]">
-            Your financial entries are encrypted in transit and strictly scoped to your farmer account in Cloud Firestore.
-          </p>
+      {isPublicDemo ? (
+        <div className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 mb-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-[#14532D]">
+          <div>
+            <strong>Read-Only Demo · Sample Ledger:</strong> Exploring sample crop &amp; dairy cashflows. Test logging or deleting rows locally — changes stay in your browser only.
+          </div>
           <Link
-            to="/farmer-auth"
-            className="inline-flex items-center px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px]"
+            to="/sign-in"
+            className="shrink-0 inline-flex items-center px-4 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold"
           >
-            Farmer Sign In / Register
+            {t("nav.signIn")}
           </Link>
         </div>
       ) : !user.emailVerified ? (
@@ -147,6 +172,13 @@ export function ExpenseTrackerPage() {
         </div>
       ) : null}
 
+      {notice && (
+        <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-sm text-[#166534]">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
       {error && (
         <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -179,11 +211,13 @@ export function ExpenseTrackerPage() {
         </div>
       </div>
 
-      {user && user.emailVerified && (
+      {(isPublicDemo || (user && user.emailVerified)) && (
         <form onSubmit={handleSubmit} className="rounded-2xl border border-[#DCE8DC] bg-white p-5 mb-6 space-y-4">
           <div className="flex items-center gap-2 text-[#14532D]">
             <Wallet className="w-5 h-5 text-[#16A34A]" />
-            <h2 className="font-display text-base font-bold">Log New Transaction</h2>
+            <h2 className="font-display text-base font-bold">
+              {isPublicDemo ? "Simulate New Transaction (Local Sandbox)" : "Log New Transaction"}
+            </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -239,7 +273,7 @@ export function ExpenseTrackerPage() {
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold min-h-[44px] whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Entry</span>
+              <span>{t("expense.addEntry")}</span>
             </button>
           </div>
         </form>

@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { DEMO_EXPERT_QUESTIONS_FALLBACK } from "../../data/publicDemoData";
 import {
   createExpertQuestionInFirebase,
   subscribeExpertQuestions,
@@ -11,6 +13,7 @@ import type { ExpertQuestion } from "../../types/marutham";
 
 export function ExpertConnectPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [questions, setQuestions] = useState<ExpertQuestion[]>([]);
   const [form, setForm] = useState({
     farmerName: "",
@@ -23,8 +26,13 @@ export function ExpertConnectPage() {
 
   useEffect(() => {
     const unsubscribe = subscribeExpertQuestions(
-      setQuestions,
-      (err) => setError(err.message)
+      (items) => {
+        setQuestions(items.length > 0 ? items : DEMO_EXPERT_QUESTIONS_FALLBACK);
+      },
+      (err) => {
+        setQuestions(DEMO_EXPERT_QUESTIONS_FALLBACK);
+        setError(err.message);
+      }
     );
     return () => unsubscribe();
   }, []);
@@ -41,7 +49,26 @@ export function ExpertConnectPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user || !user.emailVerified) {
+    if (!user) {
+      setQuestions((prev) => [
+        {
+          id: `demo-expq-${Date.now()}`,
+          farmerName: `${form.farmerName.trim() || "Demo Visitor"} (Sample)`,
+          crop: form.crop.trim(),
+          district: form.district.trim() || "Mandya",
+          question: form.question.trim(),
+          expertName: "KVK Agronomy Desk (Demo Preview)",
+          status: "Open",
+          answer: "",
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setForm({ farmerName: "", crop: "", district: "", question: "" });
+      setNotice("Simulated submitting your question locally in Public Demo Mode (live database unchanged).");
+      return;
+    }
+    if (!user.emailVerified) {
       setError("Please sign in with a verified farmer account to submit an expert question.");
       return;
     }
@@ -64,8 +91,8 @@ export function ExpertConnectPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Agricultural Expert Connect"
-        subtitle="Submit crop, soil, or irrigation questions to verified agronomy specialists and review published answers."
+        title={t("expertConnect.title")}
+        subtitle={t("expertConnect.subtitle")}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -76,11 +103,11 @@ export function ExpertConnectPage() {
           <div className="flex items-center justify-between gap-2 text-[#14532D]">
             <div className="flex items-center gap-2">
               <UserCheck className="w-5 h-5 text-[#16A34A]" />
-              <h2 className="font-display text-lg font-bold">Ask an Agronomist</h2>
+              <h2 className="font-display text-lg font-bold">{t("expertConnect.title")}</h2>
             </div>
             {(!user || !user.emailVerified) && (
               <Link to="/farmer-auth" className="text-xs font-semibold underline text-[#166534]">
-                Sign In
+                {t("nav.signIn")}
               </Link>
             )}
           </div>
@@ -88,7 +115,7 @@ export function ExpertConnectPage() {
           <input
             type="text"
             required
-            placeholder="Farmer Name"
+            placeholder={t("auth.fullNameLabel")}
             value={form.farmerName}
             onChange={(e) => setForm({ ...form, farmerName: e.target.value })}
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
@@ -97,14 +124,14 @@ export function ExpertConnectPage() {
             <input
               type="text"
               required
-              placeholder="Crop (e.g., Paddy)"
+              placeholder={t("common.crop")}
               value={form.crop}
               onChange={(e) => setForm({ ...form, crop: e.target.value })}
               className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
             />
             <input
               type="text"
-              placeholder="District"
+              placeholder={t("common.district")}
               value={form.district}
               onChange={(e) => setForm({ ...form, district: e.target.value })}
               className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
@@ -113,7 +140,7 @@ export function ExpertConnectPage() {
           <textarea
             rows={4}
             required
-            placeholder="Describe your crop problem, soil condition, or question..."
+            placeholder={t("cropDoctor.symptomsPlaceholder")}
             value={form.question}
             onChange={(e) => setForm({ ...form, question: e.target.value })}
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm"
@@ -138,14 +165,14 @@ export function ExpertConnectPage() {
             className="w-full py-3 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-semibold text-sm flex items-center justify-center gap-2 min-h-[44px]"
           >
             <Send className="w-4 h-4" />
-            <span>Submit Question</span>
+            <span>{t("common.submit")}</span>
           </button>
         </form>
 
         <div className="lg:col-span-7 space-y-4">
           {questions.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
-              No farmer questions logged yet. Ask our agronomy team a question on the left.
+              {t("common.noData")}
             </div>
           ) : (
             questions.map((q) => (

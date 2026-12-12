@@ -396,6 +396,10 @@
         "categorySlug": { "type": "string", "minLength": 1, "maxLength": 80 },
         "tags": { "type": "array", "maxLength": 20 },
         "targetModule": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "source": { "type": "string", "maxLength": 200 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "region": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
         "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
         "fileType": { "type": "string", "minLength": 1, "maxLength": 32 },
         "mimeType": { "type": "string", "minLength": 1, "maxLength": 160 },
@@ -405,6 +409,8 @@
         "downloadUrl": { "type": "string", "maxLength": 1500 },
         "processingStatus": { "type": "string", "enum": ["uploaded", "queued", "processing", "parsed_ready_for_ml", "verified", "failed", "replaced"] },
         "rowCount": { "type": "number" },
+        "duplicateRowsSkipped": { "type": "number" },
+        "contentHash": { "type": "string", "maxLength": 128 },
         "schemaColumns": { "type": "array", "maxLength": 100 },
         "previewRows": { "type": "array", "maxLength": 25 },
         "archiveEntries": { "type": "array", "maxLength": 200 },
@@ -539,21 +545,92 @@
     },
     "NotificationItem": {
       "title": "NotificationItem",
-      "description": "Farmer advisory, weather alert, or scheme verification notification.",
+      "description": "Real-time farmer advisory, weather alert, scheme, marketplace, disease, pest, calendar, or admin broadcast notification.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "targetState": { "type": "string", "minLength": 1, "maxLength": 100 },
         "targetDistrict": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetCrop": { "type": "string", "maxLength": 100 },
+        "targetFarmerCategory": { "type": "string", "maxLength": 100 },
         "title": { "type": "string", "minLength": 1, "maxLength": 180 },
-        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
-        "category": { "type": "string", "enum": ["weather", "scheme", "crop_advisory", "market", "system"] },
-        "actionPath": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "general_announcement",
+            "government_schemes",
+            "weather_alerts",
+            "crop_disease_alerts",
+            "pest_weed_alerts",
+            "marketplace_updates",
+            "new_farming_resources",
+            "crop_calendar_updates",
+            "irrigation_alerts",
+            "important_admin_messages",
+            "weather",
+            "scheme",
+            "crop_advisory",
+            "market",
+            "system"
+          ]
+        },
+        "actionPath": { "type": "string", "maxLength": 240 },
+        "relatedContentType": { "type": "string", "maxLength": 80 },
+        "relatedContentId": { "type": "string", "maxLength": 160 },
+        "priority": { "type": "string", "enum": ["normal", "high", "critical"] },
+        "createdByEmail": { "type": "string", "maxLength": 200 },
         "readByUids": { "type": "array", "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "targetUid", "targetState", "targetDistrict", "title", "message", "category", "actionPath", "readByUids", "createdAt"]
+    },
+    "UserNotificationState": {
+      "title": "UserNotificationState",
+      "description": "Per-farmer read and deleted/dismissed state for each notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "readAt": { "type": "string", "maxLength": 40 },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "notificationId", "isRead", "isDeleted", "updatedAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "Per-farmer notification category and promotional preferences.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nonEssentialEnabled": { "type": "boolean" },
+        "marketplaceUpdatesEnabled": { "type": "boolean" },
+        "disabledCategories": { "type": "array", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "nonEssentialEnabled", "marketplaceUpdatesEnabled", "disabledCategories", "updatedAt"]
+    },
+    "PushSubscriptionRecord": {
+      "title": "PushSubscriptionRecord",
+      "description": "Opt-in browser push notification permission and subscription endpoint state scoped to ownerUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "endpoint": { "type": "string", "maxLength": 500 },
+        "p256dh": { "type": "string", "maxLength": 256 },
+        "auth": { "type": "string", "maxLength": 128 },
+        "permissionStatus": { "type": "string", "enum": ["default", "granted", "denied"] },
+        "enabled": { "type": "boolean" },
+        "deviceLabel": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "endpoint", "permissionStatus", "enabled", "updatedAt"]
     },
     "CropInfo": {
       "title": "CropInfo",
@@ -1097,12 +1174,17 @@
         "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "role": { "type": "string", "enum": ["user", "assistant"] },
-        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 24000 },
         "language": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
         "modelVersion": { "type": "string", "maxLength": 80 },
-        "toolsUsed": { "type": "array", "maxLength": 12 },
-        "citations": { "type": "array", "maxLength": 12 },
+        "provider": { "type": "string", "maxLength": 60 },
+        "toolsUsed": { "type": "array", "maxLength": 14 },
+        "citations": { "type": "array", "maxLength": 14 },
         "suggestedLinks": { "type": "array", "maxLength": 8 },
+        "attachments": { "type": "array", "maxLength": 5 },
+        "latencyMs": { "type": "number" },
+        "tokenCount": { "type": "number" },
+        "editedAt": { "type": "string", "maxLength": 40 },
         "feedback": { "type": "string", "description": "Nullable helpful or needs_improvement feedback flag." },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -1120,10 +1202,42 @@
         "rating": { "type": "string", "enum": ["helpful", "needs_improvement"] },
         "module": { "type": "string", "enum": ["ai_assistant", "crop_doctor"] },
         "language": { "type": "string", "enum": ["English", "Tamil", "Kannada", "Hindi", "Assamese", "Telugu", "Malayalam", "Marathi", "Gujarati", "Bengali", "Punjabi", "Odia"] },
-        "toolsUsed": { "type": "array", "maxLength": 12 },
+        "toolsUsed": { "type": "array", "maxLength": 14 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerUid", "conversationId", "messageId", "rating", "module", "language", "toolsUsed", "createdAt"]
+    },
+    "AiRuntimeConfig": {
+      "title": "AiRuntimeConfig",
+      "description": "Non-secret administrator runtime configuration for Marutham AI provider, model, fallback, and rate limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "primaryProvider": { "type": "string", "enum": ["gemini", "openai_compatible"] },
+        "primaryModel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "fallbackProvider": { "type": "string", "enum": ["none", "gemini", "openai_compatible"] },
+        "fallbackModel": { "type": "string", "maxLength": 100 },
+        "rateLimitPerMinute": { "type": "number" },
+        "systemGuidanceNote": { "type": "string", "maxLength": 1000 },
+        "updatedByEmail": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "enabled", "primaryProvider", "primaryModel", "fallbackProvider", "rateLimitPerMinute", "updatedByEmail", "updatedAt"]
+    },
+    "SmartFarmerDataProfile": {
+      "title": "SmartFarmerDataProfile",
+      "description": "Consent-gated farmer farm profile collected progressively via the Marutham Smart Farmer Data Collection Bot (no passwords, PINs, OTPs, or financial secrets).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consentGiven": { "type": "boolean" },
+        "consentTimestamp": { "type": "string", "maxLength": 64 },
+        "answers": { "type": "object", "description": "Sanitized agricultural and regional farm answers keyed by question ID (max 40 keys)." },
+        "skippedFields": { "type": "array", "description": "List of skipped question IDs (max 30)." },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "consentGiven", "answers", "skippedFields", "updatedAt"]
     }
   },
   "firestore": {
@@ -1185,7 +1299,19 @@
     },
     "/notifications/{notifId}": {
       "schema": { "$ref": "#/entities/NotificationItem" },
-      "description": "Regional agricultural advisories, weather alerts, and scheme notifications."
+      "description": "Real-time regional agricultural advisories, weather alerts, schemes, marketplace, disease, and admin notifications."
+    },
+    "/user_notifications/{stateId}": {
+      "schema": { "$ref": "#/entities/UserNotificationState" },
+      "description": "Per-farmer read and deletion states for notifications scoped to ownerUid."
+    },
+    "/notification_preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/NotificationPreference" },
+      "description": "Per-farmer notification preferences scoped to ownerUid."
+    },
+    "/push_subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscriptionRecord" },
+      "description": "Per-farmer browser push notification subscription metadata scoped to ownerUid."
     },
     "/crops/{cropId}": {
       "schema": { "$ref": "#/entities/CropInfo" },
@@ -1322,6 +1448,14 @@
     "/ai_feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/AiFeedback" },
       "description": "Anonymized quality feedback counts on AI assistant and Crop Doctor responses."
+    },
+    "/ai_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AiRuntimeConfig" },
+      "description": "Admin-managed AI provider, model, fallback, and rate-limit configuration (no secret keys)."
+    },
+    "/farmer_data_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/SmartFarmerDataProfile" },
+      "description": "Strictly owner-only Smart Farmer Data Collection Bot answers and explicit consent state."
     }
   }
 }

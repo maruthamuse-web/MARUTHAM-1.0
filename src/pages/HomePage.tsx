@@ -6,6 +6,7 @@ import {
   Bug,
   Calculator,
   CalendarDays,
+  CheckCheck,
   CheckCircle2,
   Clock,
   CloudSun,
@@ -21,6 +22,7 @@ import {
   Sprout,
   Stethoscope,
   Tractor,
+  Trash2,
   TrendingUp,
   UserCheck,
   Users,
@@ -30,13 +32,13 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { SmartImage } from "../components/SmartImage";
+import { LanguageSelector } from "../components/LanguageSelector";
+import { PWAInstallButton } from "../components/PWAInstallButton";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 import { CURATED_VERIFIED_SCHEMES, REGIONAL_MANDI_RATES } from "../data/curatedAgriCatalog";
-import {
-  findDistrictGeo,
-  inferCurrentAgriSeason,
-  SUPPORTED_LANGUAGES,
-} from "../data/indiaLocations";
+import { findDistrictGeo, inferCurrentAgriSeason } from "../data/indiaLocations";
 import { SERVICE_GROUPS, SERVICES_CATALOG, type ServiceDefinition } from "../data/servicesCatalog";
 import { getTranslations } from "../data/translations";
 import {
@@ -54,14 +56,22 @@ import {
 } from "../services/cropCalendarService";
 import { subscribeSchemes } from "../services/firestoreService";
 import {
-  markNotificationReadInFirebase,
   subscribeCropCatalog,
   subscribeCropRecommendations,
   subscribeFarmerCropImages,
   subscribeFarmerCrops,
-  subscribeNotifications,
   subscribeSchemeEligibilityRules,
 } from "../services/personalizedFirestoreService";
+import {
+  formatNotificationDateTime,
+  getNotificationCategoryMeta,
+} from "../services/notificationCatalog";
+import {
+  deleteUserNotification,
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeFarmerNotifications,
+} from "../services/notificationService";
 import { evaluateDistrictCropRecommendations } from "../services/recommendationEngine";
 import {
   buildEvaluationInputFromProfile,
@@ -134,14 +144,37 @@ function renderServiceIcon(iconName: ServiceDefinition["iconName"]) {
       return <ShieldCheck className={cls} />;
     case "warehouse":
       return <Warehouse className={cls} />;
+    case "compass":
+      return <Compass className={cls} />;
   }
 }
 
+const SERVICE_I18N_MAP: Record<string, { titleKey: string; descKey: string }> = {
+  "ai-crop-doctor": { titleKey: "cropDoctor.title", descKey: "home.service.cropDoctorDesc" },
+  "marutham-ai-assistant": { titleKey: "assistant.title", descKey: "home.service.assistantDesc" },
+  "soil-health": { titleKey: "soil.title", descKey: "home.service.soilDesc" },
+  "pest-weed-library": { titleKey: "pestLibrary.title", descKey: "home.service.pestLibraryDesc" },
+  "smart-weather": { titleKey: "weather.title", descKey: "home.service.weatherDesc" },
+  "crop-calendar": { titleKey: "calendar.title", descKey: "home.service.calendarDesc" },
+  "fertilizer-calculator": { titleKey: "fertilizer.title", descKey: "home.service.fertilizerDesc" },
+  "smart-irrigation": { titleKey: "irrigation.title", descKey: "home.service.irrigationDesc" },
+  "scheme-discovery": { titleKey: "schemes.title", descKey: "home.service.schemesDesc" },
+  "mandi-prices": { titleKey: "mandi.title", descKey: "home.service.mandiDesc" },
+  "agri-marketplace": { titleKey: "marketplace.title", descKey: "home.service.marketplaceDesc" },
+  "expense-profit": { titleKey: "expense.title", descKey: "home.service.expenseDesc" },
+  "my-farm": { titleKey: "myFarm.title", descKey: "myFarm.subtitle" },
+  "satellite-farm-map": { titleKey: "skyWatch.title", descKey: "home.service.skyWatchDesc" },
+  "crop-library": { titleKey: "cropLibrary.title", descKey: "home.service.cropLibraryDesc" },
+  "farmer-community": { titleKey: "community.title", descKey: "home.service.communityDesc" },
+  "expert-connect": { titleKey: "expertConnect.title", descKey: "home.service.expertConnectDesc" },
+  "machinery-rental": { titleKey: "machinery.title", descKey: "home.service.machineryDesc" },
+  "post-harvest": { titleKey: "postHarvest.title", descKey: "home.service.postHarvestDesc" },
+  "dairy-livestock": { titleKey: "livestock.title", descKey: "home.service.livestockDesc" },
+};
+
 export function HomePage() {
-  const { user, updateFarmerProfile } = useAuth();
-  const [selectedLang, setSelectedLang] = useState<PreferredLanguage>(
-    user?.preferredLanguage || "English"
-  );
+  const { user } = useAuth();
+  const { language, overrides, t: tr } = useLanguage();
 
   // Personalized Firestore streams when signed in
   const [farmerCrops, setFarmerCrops] = useState<FarmerCropRecord[]>([]);
@@ -157,13 +190,7 @@ export function HomePage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [weather, setWeather] = useState<HomeWeatherSnapshot | null>(null);
 
-  useEffect(() => {
-    if (user?.preferredLanguage) {
-      setSelectedLang(user.preferredLanguage);
-    }
-  }, [user?.preferredLanguage]);
-
-  const t = useMemo(() => getTranslations(selectedLang), [selectedLang]);
+  const t = useMemo(() => getTranslations(language, overrides), [language, overrides]);
   const geo = useMemo(
     () => findDistrictGeo(user?.state, user?.district),
     [user?.state, user?.district]
@@ -179,14 +206,23 @@ export function HomePage() {
       subscribeDistrictCropMappings(setDistrictMappings),
       subscribeSchemes(setFirestoreSchemes, undefined, true),
       subscribeSchemeEligibilityRules(setSchemeRules),
+      subscribeFarmerNotifications(
+        {
+          uid: user.id,
+          state: geo.state,
+          district: geo.name,
+          mainCrops: user.mainCrops || [],
+          farmerCategory: user.farmerCategory || "",
+        },
+        setNotifications
+      ),
     ];
     if (user.emailVerified) {
       unsubs.push(
         subscribeFarmerCrops(user.id, setFarmerCrops),
         subscribeFarmerCropImages(user.id, setCropImages),
         subscribeFarmerCropActivities(user.id, setCropActivities),
-        subscribeFarmerReminders(user.id, setFarmerReminders),
-        subscribeNotifications(user.id, geo.state, geo.name, setNotifications)
+        subscribeFarmerReminders(user.id, setFarmerReminders)
       );
     }
     return () => unsubs.forEach((u) => u());
@@ -310,31 +346,13 @@ export function HomePage() {
 
   const unreadCount = useMemo(
     () =>
-      user ? notifications.filter((n) => !n.readByUids.includes(user.id)).length : 0,
+      user
+        ? notifications.filter(
+            (n) => !n.isRead && !n.readByUids.includes(user.id)
+          ).length
+        : 0,
     [notifications, user]
   );
-
-  const handleLanguageChange = async (nextLang: PreferredLanguage) => {
-    setSelectedLang(nextLang);
-    if (user?.id) {
-      await updateFarmerProfile({
-        fullName: user.fullName,
-        phone: user.phone,
-        state: user.state || geo.state,
-        district: user.district || geo.name,
-        village: user.village,
-        pinCode: user.pinCode,
-        preferredLanguage: nextLang,
-        totalFarmlandArea: user.farmSizeAcres || 2,
-        soilType: user.soilType,
-        irrigationAvailability: user.irrigationAvailability,
-        mainCrops: user.mainCrops || [],
-        farmingType: user.farmingType || "Conventional / Mixed Farming",
-        farmerCategory: user.farmerCategory,
-        incomeBracket: user.incomeBracket,
-      }).catch(() => {});
-    }
-  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-12">
@@ -346,7 +364,7 @@ export function HomePage() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold text-[#166534]">
-                  {t.platformTagline} · {activeSeason} Season
+                  {t.platformTagline} · {tr(`season.${activeSeason.toLowerCase()}`) || activeSeason}
                 </p>
                 <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F1F14] mt-1">
                   {t.welcomeBack}, {user.fullName}
@@ -365,21 +383,7 @@ export function HomePage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBD8CB] bg-[#F7FAF7]">
-                  <Globe2 className="w-4 h-4 text-[#14532D]" />
-                  <select
-                    aria-label="Preferred language"
-                    value={selectedLang}
-                    onChange={(e) => void handleLanguageChange(e.target.value as PreferredLanguage)}
-                    className="bg-transparent text-xs font-semibold text-[#14532D] focus:outline-none"
-                  >
-                    {SUPPORTED_LANGUAGES.map((l) => (
-                      <option key={l.value} value={l.value}>
-                        {l.nativeLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <LanguageSelector variant="compact" />
 
                 <Link
                   to="/my-farm"
@@ -396,6 +400,8 @@ export function HomePage() {
                   <Stethoscope className="w-4 h-4 text-[#16A34A]" />
                   <span>{t.openCropDoctor}</span>
                 </Link>
+
+                <PWAInstallButton variant="compact" />
               </div>
             </div>
 
@@ -434,7 +440,7 @@ export function HomePage() {
                         {weather.tempC}°C
                       </span>
                       <span className="text-xs text-[#4B5E50]">
-                        Humidity {weather.humidity}% · Wind {weather.windKmh} km/h
+                        {tr("weather.humidity") || "Humidity"} {weather.humidity}% · {tr("weather.wind") || "Wind"} {weather.windKmh} km/h
                       </span>
                     </div>
                     <p className="text-xs text-[#334438] bg-[#F4F9F4] rounded-xl p-3">
@@ -457,7 +463,7 @@ export function HomePage() {
                 to="/weather"
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] hover:underline"
               >
-                <span>Open 7-Day District Forecast</span>
+                <span>{tr("weather.title")}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -493,7 +499,7 @@ export function HomePage() {
                 to="/my-farm"
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] hover:underline"
               >
-                <span>Manage Crops & Upload Field Photos</span>
+                <span>{t.openMyFarm}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -516,7 +522,7 @@ export function HomePage() {
                           {scheme.title}
                         </p>
                         <p className="text-[11px] text-[#5E7263]">
-                          {scheme.level || "Central"} · {scheme.category}
+                          {scheme.level === "State" ? tr("schemes.state") || "State" : tr("schemes.central") || "Central"} · {scheme.category}
                         </p>
                       </div>
                       <span
@@ -526,7 +532,7 @@ export function HomePage() {
                             : "bg-[#FEF3C7] text-[#92400E]"
                         }`}
                       >
-                        {status === "eligible" ? "Eligible" : "Verify"}
+                        {status === "eligible" ? tr("schemes.eligible") || "Eligible" : tr("schemes.verify") || "Verify"}
                       </span>
                     </div>
                   ))}
@@ -537,7 +543,7 @@ export function HomePage() {
                 to="/schemes"
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] hover:underline"
               >
-                <span>Open Eligibility Checker & All Schemes</span>
+                <span>{tr("schemes.discoverTab")}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -682,7 +688,7 @@ export function HomePage() {
                     to="/crop-calendar"
                     className="text-[11px] font-semibold text-[#166534] hover:underline"
                   >
-                    Manage →
+                    {tr("common.open")} →
                   </Link>
                 </div>
                 {calendarOverview.dueReminders.length === 0 ? (
@@ -751,7 +757,7 @@ export function HomePage() {
                 to="/crop-library"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D] hover:underline"
               >
-                <span>View Full Suitability Analysis</span>
+                <span>{tr("cropLibrary.title")}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -764,9 +770,11 @@ export function HomePage() {
                   className="group rounded-2xl border border-[#DCE8DC] overflow-hidden hover:border-[#16A34A] transition-colors flex flex-col bg-[#FAFDFA]"
                 >
                   <div className="aspect-[16/10] bg-[#EAF5EC] overflow-hidden">
-                    <img
-                      src={rec.crop.imageUrl || "/src/assets/images/hero_marutham_field_1796187732251.jpg"}
+                    <SmartImage
+                      src={rec.crop.imageUrl || "/assets/images/hero_marutham_field_1796187732251.jpg"}
                       alt={rec.crop.cropName}
+                      fallbackTitle={rec.crop.cropName}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                       className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
                     />
                   </div>
@@ -829,7 +837,7 @@ export function HomePage() {
                   to="/mandi-prices"
                   className="text-xs font-semibold text-[#14532D] hover:underline"
                 >
-                  All Mandi Rates →
+                  {tr("mandi.title")} →
                 </Link>
                 <span className="text-[#CBD8CB]">|</span>
                 <Link
@@ -850,60 +858,107 @@ export function HomePage() {
 
             {/* Notifications & Advisories */}
             <div className="lg:col-span-7 rounded-2xl border border-[#DCE8DC] bg-white p-5">
-              <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h2 className="font-display text-lg font-bold text-[#0F1F14] flex items-center gap-2">
                   <Bell className="w-5 h-5 text-[#16A34A]" />
                   <span>{t.notificationsTitle}</span>
+                  {unreadCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#FEE2E2] text-[#B91C1C] text-xs font-bold tabular-nums">
+                      {unreadCount} New
+                    </span>
+                  )}
                 </h2>
-                {unreadCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#EAF5EC] text-[#14532D] text-xs font-semibold">
-                    {unreadCount} New
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void markAllNotificationsRead(notifications, user.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CBD8CB] text-[11px] font-semibold text-[#166534] hover:bg-[#F0FDF4]"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>{tr("notifications.markAllRead")}</span>
+                    </button>
+                  )}
+                  <Link
+                    to="/notifications"
+                    className="text-xs font-semibold text-[#166534] hover:underline"
+                  >
+                    {tr("common.viewAll")} →
+                  </Link>
+                </div>
               </div>
 
               <div className="space-y-2.5">
-                {notifications.slice(0, 4).map((n) => {
-                  const isRead = n.readByUids.includes(user.id);
-                  return (
-                    <div
-                      key={n.id}
-                      className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        isRead
-                          ? "border-[#EEF4EE] bg-[#FAFDFA]"
-                          : "border-[#BBF7D0] bg-[#F0FDF4]"
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <p className="text-xs font-bold text-[#14532D]">
-                          {n.title}{" "}
-                          <span className="font-normal text-[#5E7263]">
-                            ({n.targetState === "All" ? "All India" : n.targetState})
-                          </span>
-                        </p>
-                        <p className="text-xs text-[#334438] leading-relaxed">{n.message}</p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Link
-                          to={n.actionPath || "/"}
-                          className="px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-[11px] font-semibold"
-                        >
-                          Open
-                        </Link>
-                        {!isRead && (
+                {notifications.length === 0 ? (
+                  <div className="rounded-xl border border-[#EEF4EE] bg-[#FAFDFA] p-4 text-xs text-[#4B5E50]">
+                    You&apos;re all caught up. New crop alerts, weather advisories, and schemes from Marutham admins will appear here immediately.
+                  </div>
+                ) : (
+                  notifications.slice(0, 4).map((n) => {
+                    const isRead = Boolean(n.isRead || n.readByUids.includes(user.id));
+                    const meta = getNotificationCategoryMeta(n.category);
+                    const { dateLabel, relativeLabel } = formatNotificationDateTime(n.createdAt);
+                    return (
+                      <div
+                        key={n.id}
+                        className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isRead
+                            ? "border-[#EEF4EE] bg-[#FAFDFA]"
+                            : "border-[#BBF7D0] bg-[#F0FDF4]"
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${meta.badgeClass}`}
+                            >
+                              {meta.shortLabel}
+                            </span>
+                            <span className="text-[10px] text-[#5E7263] tabular-nums">
+                              {relativeLabel} • {dateLabel}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-[#14532D]">
+                            {n.title}{" "}
+                            <span className="font-normal text-[#5E7263]">
+                              ({n.targetState === "All" ? "All India" : n.targetState})
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#334438] leading-relaxed">{n.message}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Link
+                            to={n.actionPath || "/notifications"}
+                            onClick={() => {
+                              if (!isRead) void markNotificationRead(n, user.id);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-[11px] font-semibold"
+                          >
+                            {tr("common.open")}
+                          </Link>
+                          {!isRead && (
+                            <button
+                              type="button"
+                              onClick={() => void markNotificationRead(n, user.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#CBD8CB] text-[11px] font-semibold text-[#14532D] hover:bg-white"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Read</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => void markNotificationReadInFirebase(n, user.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#CBD8CB] text-[11px] font-semibold text-[#14532D] hover:bg-white"
+                            onClick={() => void deleteUserNotification(n, user.id)}
+                            aria-label="Delete notification"
+                            className="p-1.5 rounded-lg border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2]"
                           >
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Mark Read</span>
+                            <Trash2 className="w-3 h-3" />
                           </button>
-                        )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -913,7 +968,12 @@ export function HomePage() {
         <section className="rounded-3xl overflow-hidden border border-[#DCE8DC] bg-white mb-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
             <div className="lg:col-span-6 p-6 sm:p-10 flex flex-col justify-center">
-              <p className="text-sm font-medium text-[#166534] mb-3">{t.platformTagline}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <p className="text-sm font-medium text-[#166534]">{t.platformTagline}</p>
+                <div className="sm:hidden">
+                  <LanguageSelector variant="compact" />
+                </div>
+              </div>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0F1F14] tracking-tight leading-[1.12] text-balance">
                 {t.heroTitle}
               </h1>
@@ -926,7 +986,7 @@ export function HomePage() {
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white font-semibold text-base transition-colors min-h-[48px]"
                 >
                   <Sprout className="w-5 h-5" />
-                  <span>Register Your Farm</span>
+                  <span>{tr("home.heroCreateAccountBtn")}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
@@ -936,21 +996,81 @@ export function HomePage() {
                   <Stethoscope className="w-5 h-5 text-[#16A34A]" />
                   <span>{t.openCropDoctor}</span>
                 </Link>
+                <PWAInstallButton variant="hero" />
               </div>
             </div>
 
-            <div className="lg:col-span-6 relative min-h-[240px] lg:min-h-[380px] bg-[#E8F3E8]">
-              <img
-                src="/src/assets/images/hero_marutham_field_1796187732251.jpg"
+            <div className="lg:col-span-6 relative min-h-[240px] sm:min-h-[300px] lg:min-h-[380px] bg-[#E8F3E8]">
+              <SmartImage
+                src="/assets/images/hero_marutham_field_1796187732251.jpg"
                 alt="Lush green terraced paddy fields in morning sunlight"
-                referrerPolicy="no-referrer"
+                fallbackTitle="MARUTHAM Smart Agriculture"
+                priority
+                sizes="(max-width: 1024px) 100vw, 50vw"
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0F1F14]/70 via-transparent to-transparent flex items-end p-6">
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0F1F14]/70 via-transparent to-transparent flex items-end p-5 sm:p-6">
                 <p className="text-white text-sm sm:text-base font-medium">
                   {SERVICES_CATALOG.length} farmer services · State &amp; district crop intelligence · Verified scheme matching
                 </p>
               </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {!user && (
+        <section
+          className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4]/70 p-4 sm:p-5 mb-10"
+          aria-label="Public Demonstration Sandbox Overview"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[11px] font-bold uppercase tracking-wide">
+                  Interactive Demo Sandbox
+                </span>
+                <span className="text-xs font-medium text-[#166534]">
+                  Single-Link Stakeholder Preview · Zero Login Required
+                </span>
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#0F1F14]">
+                Explore Sample Farm Records &amp; Live Agronomic Modules
+              </h2>
+              <p className="text-xs sm:text-sm text-[#334438] max-w-3xl">
+                <strong className="text-[#14532D]">Live Public Tools:</strong> Weather (Open-Meteo), SkyWatch Map, Crop &amp; Pest Libraries, Schemes, Mandi Rates &amp; Marketplace.{" "}
+                <strong className="text-[#14532D]">Read-Only Sample Modules:</strong> Test My Farm, Crop Calendar, Expense Ledger, Livestock &amp; Post-Harvest locally without altering live databases.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Link
+                to="/my-farm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-xs font-semibold min-h-[38px]"
+              >
+                <Tractor className="w-3.5 h-3.5" />
+                <span>Sample My Farm</span>
+              </Link>
+              <Link
+                to="/expense-tracker"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#14532D]/30 bg-white hover:bg-[#EAF5EC] text-[#14532D] text-xs font-semibold min-h-[38px]"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Sample Expense Ledger</span>
+              </Link>
+              <Link
+                to="/livestock"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#14532D]/30 bg-white hover:bg-[#EAF5EC] text-[#14532D] text-xs font-semibold min-h-[38px]"
+              >
+                <HeartPulse className="w-3.5 h-3.5" />
+                <span>Sample Livestock</span>
+              </Link>
+              <Link
+                to="/post-harvest"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#14532D]/30 bg-white hover:bg-[#EAF5EC] text-[#14532D] text-xs font-semibold min-h-[38px]"
+              >
+                <Warehouse className="w-3.5 h-3.5" />
+                <span>Sample Post-Harvest</span>
+              </Link>
             </div>
           </div>
         </section>
@@ -963,16 +1083,17 @@ export function HomePage() {
           className="group rounded-2xl border border-[#DCE8DC] bg-white overflow-hidden hover:border-[#16A34A] transition-colors flex flex-col"
         >
           <div className="aspect-[4/3] bg-[#EFF7F0] overflow-hidden">
-            <img
-              src="/src/assets/images/crop_doctor_leaf_1796187733257.jpg"
+            <SmartImage
+              src="/assets/images/crop_doctor_leaf_1796187733257.jpg"
               alt="Farmer inspecting crop leaf for plant disease"
-              referrerPolicy="no-referrer"
+              fallbackTitle="AI Crop Doctor"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
             />
           </div>
           <div className="p-4">
-            <h2 className="font-display text-lg font-semibold text-[#14532D]">AI Crop Doctor</h2>
-            <p className="text-sm text-[#4B5E50] mt-1">Snap a leaf photo for fast disease diagnosis.</p>
+            <h2 className="font-display text-lg font-semibold text-[#14532D]">{tr("cropDoctor.title")}</h2>
+            <p className="text-sm text-[#4B5E50] mt-1">{tr("home.service.cropDoctorDesc")}</p>
           </div>
         </Link>
 
@@ -981,16 +1102,17 @@ export function HomePage() {
           className="group rounded-2xl border border-[#DCE8DC] bg-white overflow-hidden hover:border-[#16A34A] transition-colors flex flex-col"
         >
           <div className="aspect-[4/3] bg-[#EFF7F0] overflow-hidden">
-            <img
-              src="/src/assets/images/soil_health_hands_1796187733091.jpg"
+            <SmartImage
+              src="/assets/images/soil_health_hands_1796187733091.jpg"
               alt="Fertile agricultural soil held in farmer hands"
-              referrerPolicy="no-referrer"
+              fallbackTitle="Soil Health"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
             />
           </div>
           <div className="p-4">
-            <h2 className="font-display text-lg font-semibold text-[#14532D]">Soil Health</h2>
-            <p className="text-sm text-[#4B5E50] mt-1">Check NPK balance and soil pH guidance.</p>
+            <h2 className="font-display text-lg font-semibold text-[#14532D]">{tr("soil.title")}</h2>
+            <p className="text-sm text-[#4B5E50] mt-1">{tr("home.service.soilDesc")}</p>
           </div>
         </Link>
 
@@ -999,16 +1121,17 @@ export function HomePage() {
           className="group rounded-2xl border border-[#DCE8DC] bg-white overflow-hidden hover:border-[#16A34A] transition-colors flex flex-col"
         >
           <div className="aspect-[4/3] bg-[#EFF7F0] overflow-hidden">
-            <img
-              src="/src/assets/images/smart_irrigation_drip_1796187733292.jpg"
+            <SmartImage
+              src="/assets/images/smart_irrigation_drip_1796187733292.jpg"
               alt="Drip irrigation lines watering parallel vegetable rows"
-              referrerPolicy="no-referrer"
+              fallbackTitle="Smart Irrigation"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
             />
           </div>
           <div className="p-4">
-            <h2 className="font-display text-lg font-semibold text-[#14532D]">Smart Irrigation</h2>
-            <p className="text-sm text-[#4B5E50] mt-1">Plan exact water schedules by crop stage.</p>
+            <h2 className="font-display text-lg font-semibold text-[#14532D]">{tr("irrigation.title")}</h2>
+            <p className="text-sm text-[#4B5E50] mt-1">{tr("home.service.irrigationDesc")}</p>
           </div>
         </Link>
 
@@ -1017,22 +1140,30 @@ export function HomePage() {
           className="group rounded-2xl border border-[#DCE8DC] bg-white overflow-hidden hover:border-[#16A34A] transition-colors flex flex-col"
         >
           <div className="aspect-[4/3] bg-[#EFF7F0] overflow-hidden">
-            <img
-              src="/src/assets/images/agri_marketplace_produce_1796187734209.jpg"
+            <SmartImage
+              src="/assets/images/agri_marketplace_produce_1796187734209.jpg"
               alt="Fresh harvested agricultural produce in woven baskets"
-              referrerPolicy="no-referrer"
+              fallbackTitle="Agri Marketplace"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
             />
           </div>
           <div className="p-4">
-            <h2 className="font-display text-lg font-semibold text-[#14532D]">Agri Marketplace</h2>
-            <p className="text-sm text-[#4B5E50] mt-1">Buy seeds and sell produce directly.</p>
+            <h2 className="font-display text-lg font-semibold text-[#14532D]">{tr("marketplace.title")}</h2>
+            <p className="text-sm text-[#4B5E50] mt-1">{tr("home.service.marketplaceDesc")}</p>
           </div>
         </Link>
       </section>
 
       {/* All Services Organized Into 4 Clear Sections */}
       <div className="space-y-12">
+        <div className="mb-2">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0F1F14] tracking-tight">
+            {t.allServicesHeading}
+          </h2>
+          <p className="text-sm sm:text-base text-[#4B5E50] mt-1">{tr("home.allServicesSubtitle")}</p>
+        </div>
+
         {SERVICE_GROUPS.map((group) => {
           const items = SERVICES_CATALOG.filter((s) => s.group === group.id);
           return (
@@ -1048,29 +1179,34 @@ export function HomePage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {items.map((service) => (
-                  <Link
-                    key={service.id}
-                    to={service.path}
-                    className="group rounded-2xl border border-[#DCE8DC] bg-white p-5 hover:border-[#16A34A] hover:bg-[#FAFDFA] transition-colors flex flex-col justify-between min-h-[148px]"
-                  >
-                    <div>
-                      <div className="w-12 h-12 rounded-xl bg-[#EAF5EC] flex items-center justify-center mb-4">
-                        {renderServiceIcon(service.iconName)}
+                {items.map((service) => {
+                  const mapped = SERVICE_I18N_MAP[service.id];
+                  const localizedTitle = mapped ? tr(mapped.titleKey) : service.title;
+                  const localizedDesc = mapped ? tr(mapped.descKey) : service.shortDesc;
+                  return (
+                    <Link
+                      key={service.id}
+                      to={service.path}
+                      className="group rounded-2xl border border-[#DCE8DC] bg-white p-5 hover:border-[#16A34A] hover:bg-[#FAFDFA] transition-colors flex flex-col justify-between min-h-[148px]"
+                    >
+                      <div>
+                        <div className="w-12 h-12 rounded-xl bg-[#EAF5EC] flex items-center justify-center mb-4">
+                          {renderServiceIcon(service.iconName)}
+                        </div>
+                        <h3 className="font-display text-lg font-semibold text-[#0F1F14] group-hover:text-[#14532D]">
+                          {localizedTitle}
+                        </h3>
+                        <p className="text-sm text-[#4B5E50] mt-1.5 leading-relaxed">
+                          {localizedDesc}
+                        </p>
                       </div>
-                      <h3 className="font-display text-lg font-semibold text-[#0F1F14] group-hover:text-[#14532D]">
-                        {service.title}
-                      </h3>
-                      <p className="text-sm text-[#4B5E50] mt-1.5 leading-relaxed">
-                        {service.shortDesc}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-[#166534]">
-                      <span>Open tool</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                    </div>
-                  </Link>
-                ))}
+                      <div className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-[#166534]">
+                        <span>{tr("common.open")}</span>
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </section>
           );
@@ -1081,36 +1217,37 @@ export function HomePage() {
       <section className="mt-14 rounded-3xl border border-[#DCE8DC] bg-white overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
           <div className="md:col-span-5 bg-[#EFF7F0] min-h-[220px]">
-            <img
-              src="/src/assets/images/farmer_community_field_1796187734610.jpg"
+            <SmartImage
+              src="/assets/images/farmer_community_field_1796187734610.jpg"
               alt="Farmers reviewing crop records beside a green paddy field"
-              referrerPolicy="no-referrer"
+              fallbackTitle="Farmer Network & Support"
+              sizes="(max-width: 768px) 100vw, 40vw"
               className="w-full h-full object-cover"
             />
           </div>
           <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#166534] mb-2">
               <Sprout className="w-4 h-4" />
-              <span>Farmer Network & Agronomy Support</span>
+              <span>{tr("community.title")}</span>
             </div>
             <h2 className="font-display text-2xl font-bold text-[#0F1F14] text-balance">
-              Learn from local farmers and verified agricultural specialists
+              {tr("community.subtitle")}
             </h2>
             <p className="text-base text-[#4B5E50] mt-2 leading-relaxed">
-              Read field updates from neighboring districts or submit a crop question directly to a specialist.
+              {tr("expertConnect.subtitle")}
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
                 to="/community"
                 className="px-5 py-3 rounded-xl bg-[#14532D] hover:bg-[#166534] text-white text-sm font-semibold transition-colors min-h-[44px] flex items-center"
               >
-                Visit Farmer Community
+                {tr("community.title")}
               </Link>
               <Link
                 to="/expert-connect"
                 className="px-5 py-3 rounded-xl border border-[#CBD8CB] hover:bg-[#EFF7F0] text-[#14532D] text-sm font-semibold transition-colors min-h-[44px] flex items-center"
               >
-                Ask an Expert
+                {tr("expertConnect.title")}
               </Link>
             </div>
           </div>

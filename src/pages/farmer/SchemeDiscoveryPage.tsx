@@ -25,9 +25,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { DatasetIntegrationBanner } from "../../components/DatasetIntegrationBanner";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useDemoSimulator } from "../../context/DemoSimulatorContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { CURATED_VERIFIED_SCHEMES } from "../../data/curatedAgriCatalog";
 import {
   FARMER_CATEGORY_OPTIONS,
@@ -35,10 +36,10 @@ import {
   INCOME_BRACKET_OPTIONS,
   INDIAN_STATES,
   IRRIGATION_AVAILABILITY_OPTIONS,
-  SUPPORTED_LANGUAGES,
 } from "../../data/indiaLocations";
 import { getSchemePageTranslations } from "../../data/translations";
 import { subscribeSchemes } from "../../services/firestoreService";
+import { cacheOfflineRecords, readOfflineCachedRecords } from "../../services/offlineDb";
 import {
   deleteSchemeApplicationInFirebase,
   saveSchemeApplicationInFirebase,
@@ -140,8 +141,11 @@ function getEligibilityBadgeMeta(status: SchemeEligibilityStatus) {
 
 export function SchemeDiscoveryPage() {
   const { user } = useAuth();
+  const { demo } = useDemoSimulator();
+  const { language, setLanguage, availableLanguages, overrides, t: tr } = useLanguage();
   const [activeTab, setActiveTab] = useState<SchemeTab>("discover");
   const [firestoreSchemes, setFirestoreSchemes] = useState<FarmerScheme[]>([]);
+  const [cachedOfflineSchemes, setCachedOfflineSchemes] = useState<FarmerScheme[]>([]);
   const [rules, setRules] = useState<SchemeEligibilityRule[]>([]);
   const [farmerCrops, setFarmerCrops] = useState<FarmerCropRecord[]>([]);
   const [livestock, setLivestock] = useState<LivestockRecord[]>([]);
@@ -149,10 +153,10 @@ export function SchemeDiscoveryPage() {
   const [applications, setApplications] = useState<SchemeApplicationRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [uiLanguage, setUiLanguage] = useState<PreferredLanguage>(
-    user?.preferredLanguage || "English"
+  const t = useMemo(
+    () => getSchemePageTranslations(language, overrides),
+    [language, overrides]
   );
-  const t = useMemo(() => getSchemePageTranslations(uiLanguage), [uiLanguage]);
 
   // Location, category, sort & pagination state
   const [search, setSearch] = useState("");
@@ -254,9 +258,6 @@ export function SchemeDiscoveryPage() {
 
   useEffect(() => {
     if (!user) return;
-    if (user.preferredLanguage) {
-      setUiLanguage(user.preferredLanguage);
-    }
     if (user.state) {
       setStateFilter(user.state);
       setEvalState(user.state);
@@ -278,6 +279,12 @@ export function SchemeDiscoveryPage() {
     }
   }, [user, farmerCrops]);
 
+  useEffect(() => {
+    void readOfflineCachedRecords<FarmerScheme>("schemes").then((rows) => {
+      if (rows.length > 0) setCachedOfflineSchemes(rows);
+    });
+  }, []);
+
   const mergedSchemes = useMemo<FarmerScheme[]>(() => {
     const now = new Date().toISOString();
     const curatedWithTimestamps: FarmerScheme[] = CURATED_VERIFIED_SCHEMES.map((s) => ({
@@ -285,9 +292,17 @@ export function SchemeDiscoveryPage() {
       createdAt: now,
       updatedAt: now,
     }));
-    const deduplicated = mergeAndDeduplicateSchemes(firestoreSchemes, curatedWithTimestamps);
+    const sourceSchemes =
+      firestoreSchemes.length > 0 ? firestoreSchemes : cachedOfflineSchemes;
+    const deduplicated = mergeAndDeduplicateSchemes(sourceSchemes, curatedWithTimestamps);
     return deduplicated.filter((s) => s.isActive && deriveWorkflowStatus(s) !== "closed");
-  }, [firestoreSchemes]);
+  }, [firestoreSchemes, cachedOfflineSchemes]);
+
+  useEffect(() => {
+    if (mergedSchemes.length > 0 && navigator.onLine) {
+      void cacheOfflineRecords("schemes", mergedSchemes.slice(0, 120));
+    }
+  }, [mergedSchemes]);
 
   const catalogCounts = useMemo(
     () => computeHonestSchemeCounts(mergedSchemes),
@@ -610,6 +625,12 @@ export function SchemeDiscoveryPage() {
         subtitle={t.pageSubtitle}
       />
 
+      {demo.active && demo.scenario === "scheme_matching" && (
+        <div className="mb-5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-xs sm:text-sm text-[#92400E]">
+          <strong>Admin Demo Scenario Active — Personalized Scheme Matching:</strong> Eligibility scores below highlight Central &amp; State subsidies matched against your sample Karnataka smallholder profile without modifying production records.
+        </div>
+      )}
+
       {/* Segmented Navigation + Compact 12-Language & Compare Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EAF2EC] w-fit">
@@ -664,12 +685,12 @@ export function SchemeDiscoveryPage() {
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#CBD8CB] bg-white text-xs text-[#14532D]">
             <Globe className="w-3.5 h-3.5 text-[#16A34A]" />
             <select
-              aria-label="Scheme interface language"
-              value={uiLanguage}
-              onChange={(e) => setUiLanguage(e.target.value as PreferredLanguage)}
+              aria-label={tr("common.selectLanguage")}
+              value={language}
+              onChange={(e) => void setLanguage(e.target.value)}
               className="bg-transparent font-semibold focus:outline-none"
             >
-              {SUPPORTED_LANGUAGES.map((l) => (
+              {availableLanguages.map((l) => (
                 <option key={l.value} value={l.value}>
                   {l.nativeLabel}
                 </option>
@@ -1022,7 +1043,7 @@ export function SchemeDiscoveryPage() {
                 <ClipboardCheck className="w-5 h-5 text-[#16A34A]" />
                 <div>
                   <h2 className="font-display text-lg font-bold text-[#0F1F14]">
-                    Farmer Eligibility Checker
+                    {t.eligibilityHeading}
                   </h2>
                   <p className="text-xs text-[#4B5E50] tabular-nums">
                     {counts.eligible} Eligible · {counts.likely} Likely Eligible ·{" "}
@@ -1362,13 +1383,13 @@ export function SchemeDiscoveryPage() {
           {/* Scheme Results */}
           {loading && mergedSchemes.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
-              Loading verified government schemes...
+              {tr("common.loading")}
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
               {activeTab === "saved"
-                ? "No saved schemes yet. Bookmark any scheme card to keep it handy here."
-                : "No schemes match your current State, District, or Category filters. Try setting State or Eligibility Status to \"All\"."}
+                ? tr("common.noData")
+                : tr("common.noData")}
             </div>
           ) : (
             <>
@@ -1573,7 +1594,12 @@ export function SchemeDiscoveryPage() {
                       <div className="mt-5 pt-4 border-t border-[#EEF4EE] space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E7263] tabular-nums">
                           <span>Deadline: {scheme.deadline}</span>
-                          <span>Last verified: {scheme.lastVerifiedDate || "2026-10-15"}</span>
+                          <span>
+                            {scheme.officialSourceName ? `${scheme.officialSourceName} · ` : ""}
+                            {scheme.lastVerifiedDate
+                              ? `Last verified: ${scheme.lastVerifiedDate}`
+                              : "Verify latest dates on official portal"}
+                          </span>
                         </div>
 
                         <div className="flex flex-wrap gap-2">
@@ -1788,8 +1814,6 @@ export function SchemeDiscoveryPage() {
           </div>
         </div>
       )}
-
-      <DatasetIntegrationBanner moduleName="Scheme Discovery" />
     </div>
   );
 }

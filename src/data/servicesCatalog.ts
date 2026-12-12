@@ -24,7 +24,8 @@ export interface ServiceDefinition {
     | "wrench"
     | "heart-pulse"
     | "shield-check"
-    | "warehouse";
+    | "warehouse"
+    | "compass";
 }
 
 export const SERVICE_GROUPS: Array<{
@@ -122,7 +123,7 @@ export const SERVICES_CATALOG: ServiceDefinition[] = [
   {
     id: "scheme-discovery",
     title: "Scheme Discovery",
-    shortDesc: "Find central and state subsidies, crop insurance, and farm credit schemes.",
+    shortDesc: "Find central and state subsidies, equipment grants, and farm credit schemes.",
     path: "/schemes",
     group: "markets",
     iconName: "landmark",
@@ -160,6 +161,14 @@ export const SERVICES_CATALOG: ServiceDefinition[] = [
     iconName: "tractor",
   },
   {
+    id: "satellite-farm-map",
+    title: "Satellite Farm Map & NDVI",
+    shortDesc: "Draw plot boundaries, calculate field acreage, and inspect Sentinel-2 vegetation status.",
+    path: "/farm-map",
+    group: "protection",
+    iconName: "compass",
+  },
+  {
     id: "crop-library",
     title: "Crop Knowledge Library",
     shortDesc: "Read verified sowing, spacing, water, and harvest guides for major crops.",
@@ -190,14 +199,6 @@ export const SERVICES_CATALOG: ServiceDefinition[] = [
     path: "/machinery",
     group: "markets",
     iconName: "wrench",
-  },
-  {
-    id: "crop-insurance",
-    title: "Crop Insurance & Claims",
-    shortDesc: "Estimate PMFBY farmer premiums, track policy status, and manage claim checklists.",
-    path: "/crop-insurance",
-    group: "markets",
-    iconName: "shield-check",
   },
   {
     id: "post-harvest",

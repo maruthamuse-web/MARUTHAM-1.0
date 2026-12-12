@@ -11,6 +11,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { DEMO_LIVESTOCK, DEMO_LIVESTOCK_LOGS } from "../../data/publicDemoData";
 import {
   createLivestockHealthRecordInFirebase,
   createLivestockRecordInFirebase,
@@ -44,6 +46,7 @@ const LOG_TYPE_OPTIONS: LivestockHealthRecord["recordType"][] = [
 
 export function LivestockPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [animals, setAnimals] = useState<LivestockRecord[]>([]);
   const [healthLogs, setHealthLogs] = useState<LivestockHealthRecord[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -71,8 +74,15 @@ export function LivestockPage() {
     notes: "",
   });
 
+  const isPublicDemo = !user;
+
   useEffect(() => {
-    if (!user?.id || !user.emailVerified) {
+    if (!user) {
+      setAnimals(DEMO_LIVESTOCK);
+      setHealthLogs(DEMO_LIVESTOCK_LOGS);
+      return;
+    }
+    if (!user.id || !user.emailVerified) {
       setAnimals([]);
       setHealthLogs([]);
       return;
@@ -82,7 +92,7 @@ export function LivestockPage() {
       subscribeLivestockHealthRecords(user.id, setHealthLogs, (err) => setError(err.message)),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [user?.id, user?.emailVerified]);
+  }, [user]);
 
   useEffect(() => {
     if (animals.length > 0 && !logForm.livestockId) {
@@ -100,6 +110,28 @@ export function LivestockPage() {
 
   const handleAddAnimal = async (e: FormEvent) => {
     e.preventDefault();
+    if (isPublicDemo) {
+      const now = new Date().toISOString();
+      const sim: LivestockRecord = {
+        id: `demo-anim-${Date.now()}`,
+        ownerUid: "public-demo",
+        tagNumber: animalForm.tagNumber,
+        animalName: animalForm.animalName,
+        species: animalForm.species,
+        breed: animalForm.breed,
+        ageMonths: Number(animalForm.ageMonths) || 0,
+        dailyMilkLitres: Number(animalForm.dailyMilkLitres) || 0,
+        feedPerDayKg: Number(animalForm.feedPerDayKg) || 0,
+        healthStatus: animalForm.healthStatus,
+        notes: animalForm.notes || "Simulated locally in Public Demo Mode.",
+        createdAt: now,
+        updatedAt: now,
+      };
+      setAnimals((prev) => [sim, ...prev]);
+      setNotice(`Simulated adding "${animalForm.animalName}" locally in Demo Mode (live database unchanged).`);
+      setAnimalForm((p) => ({ ...p, tagNumber: "", animalName: "", breed: "", notes: "" }));
+      return;
+    }
     if (!user?.id || !user.emailVerified) {
       setError("Please sign in with a verified farmer account to register livestock.");
       return;
@@ -128,13 +160,34 @@ export function LivestockPage() {
 
   const handleAddLog = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user?.id || !user.emailVerified) {
-      setError("Please sign in with a verified farmer account to log livestock care.");
-      return;
-    }
     const chosen = animals.find((a) => a.id === logForm.livestockId) || animals[0];
     if (!chosen) {
       setError("Register at least one animal or flock before logging health or milk entries.");
+      return;
+    }
+    if (isPublicDemo) {
+      setHealthLogs((prev) => [
+        {
+          id: `demo-lvlog-${Date.now()}`,
+          ownerUid: "public-demo",
+          livestockId: chosen.id,
+          animalLabel: `${chosen.animalName} (${chosen.tagNumber})`,
+          recordType: logForm.recordType,
+          date: logForm.date,
+          nextDueDate: logForm.nextDueDate,
+          milkLitresLogged: Number(logForm.milkLitresLogged) || 0,
+          expenseInr: Number(logForm.expenseInr) || 0,
+          notes: logForm.notes || "Simulated locally in Public Demo Mode.",
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setNotice(`Simulated ${logForm.recordType} log for ${chosen.animalName} in Demo Mode.`);
+      setLogForm((p) => ({ ...p, nextDueDate: "", milkLitresLogged: "0", expenseInr: "0", notes: "" }));
+      return;
+    }
+    if (!user?.id || !user.emailVerified) {
+      setError("Please sign in with a verified farmer account to log livestock care.");
       return;
     }
     setError(null);
@@ -161,18 +214,27 @@ export function LivestockPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Dairy & Livestock Management"
-        subtitle="Maintain your herd or poultry registry, track daily milk yield and dry/green fodder budgets, and log vaccinations, deworming, and veterinary checkups."
+        title={t("livestock.title")}
+        subtitle={t("livestock.subtitle")}
       />
 
-      {!user?.emailVerified && (
-        <div className="mb-6 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[#92400E]">
-          <span>Sign in with a verified farmer account to sync livestock and vaccination records privately.</span>
-          <Link to="/farmer-auth" className="font-semibold underline text-[#14532D]">
-            Farmer Sign In →
+      {isPublicDemo ? (
+        <div className="mb-6 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#14532D]">
+          <span>
+            <strong>Read-Only Demo · Sample Dairy &amp; Herd Registry:</strong> Exploring sample Hallikar &amp; Murrah livestock records. Edits stay local in your browser.
+          </span>
+          <Link to="/sign-in" className="font-semibold underline text-[#14532D]">
+            {t("nav.signIn")} →
           </Link>
         </div>
-      )}
+      ) : !user?.emailVerified ? (
+        <div className="mb-6 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[#92400E]">
+          <span>{t("auth.guardSignInDesc")}</span>
+          <Link to="/farmer-auth" className="font-semibold underline text-[#14532D]">
+            {t("nav.signIn")} →
+          </Link>
+        </div>
+      ) : null}
 
       {notice && (
         <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-sm text-[#166534]">
@@ -327,7 +389,7 @@ export function LivestockPage() {
             type="submit"
             className="px-5 py-2.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white text-sm font-semibold min-h-[44px]"
           >
-            Save Livestock Record
+            {t("common.save")}
           </button>
         </form>
 
@@ -432,7 +494,7 @@ export function LivestockPage() {
             disabled={animals.length === 0}
             className="px-5 py-2.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-50 text-white text-sm font-semibold min-h-[44px]"
           >
-            Add Livestock Log
+            {t("common.add")}
           </button>
         </form>
       </div>
@@ -445,7 +507,7 @@ export function LivestockPage() {
             <span>My Herd &amp; Flock Registry ({animals.length})</span>
           </h2>
           {animals.length === 0 ? (
-            <p className="text-sm text-[#4B5E50]">No livestock registered yet.</p>
+            <p className="text-sm text-[#4B5E50]">{t("common.noData")}</p>
           ) : (
             <div className="divide-y divide-[#EEF4EE]">
               {animals.map((a) => (
@@ -461,7 +523,14 @@ export function LivestockPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void deleteLivestockRecordInFirebase(a.id)}
+                    onClick={() => {
+                      if (isPublicDemo) {
+                        setAnimals((prev) => prev.filter((row) => row.id !== a.id));
+                        setNotice(`Simulated removing "${a.animalName}" locally in Demo Mode.`);
+                        return;
+                      }
+                      void deleteLivestockRecordInFirebase(a.id);
+                    }}
                     aria-label={`Remove ${a.animalName}`}
                     className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEF2F2]"
                   >
@@ -479,7 +548,7 @@ export function LivestockPage() {
             <span>Vaccination &amp; Health History ({healthLogs.length})</span>
           </h2>
           {healthLogs.length === 0 ? (
-            <p className="text-sm text-[#4B5E50]">No care logs recorded yet.</p>
+            <p className="text-sm text-[#4B5E50]">{t("common.noData")}</p>
           ) : (
             <div className="divide-y divide-[#EEF4EE]">
               {healthLogs.map((l) => (
@@ -498,7 +567,14 @@ export function LivestockPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void deleteLivestockHealthRecordInFirebase(l.id)}
+                    onClick={() => {
+                      if (isPublicDemo) {
+                        setHealthLogs((prev) => prev.filter((row) => row.id !== l.id));
+                        setNotice("Simulated removing care log locally in Demo Mode.");
+                        return;
+                      }
+                      void deleteLivestockHealthRecordInFirebase(l.id);
+                    }}
                     aria-label="Delete livestock log"
                     className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEF2F2]"
                   >

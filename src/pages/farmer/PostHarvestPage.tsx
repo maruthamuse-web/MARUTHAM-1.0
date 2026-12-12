@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { DEMO_POST_HARVEST_RECORDS } from "../../data/publicDemoData";
 import {
   createPostHarvestRecordInFirebase,
   deletePostHarvestRecordInFirebase,
@@ -73,6 +75,7 @@ function computeSpoilageRiskPct(
 
 export function PostHarvestPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [records, setRecords] = useState<PostHarvestRecord[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,8 +91,14 @@ export function PostHarvestPage() {
   const [storageLocation, setStorageLocation] = useState(user?.district || "");
   const [notes, setNotes] = useState("");
 
+  const isPublicDemo = !user;
+
   useEffect(() => {
-    if (!user?.id || !user.emailVerified) {
+    if (!user) {
+      setRecords(DEMO_POST_HARVEST_RECORDS);
+      return;
+    }
+    if (!user.id || !user.emailVerified) {
       setRecords([]);
       return;
     }
@@ -97,7 +106,7 @@ export function PostHarvestPage() {
       setError(err.message)
     );
     return () => unsub();
-  }, [user?.id, user?.emailVerified]);
+  }, [user]);
 
   const assessment = useMemo(
     () => computeSpoilageRiskPct(Number(moisturePct) || 0, storageMethod),
@@ -106,6 +115,30 @@ export function PostHarvestPage() {
 
   const handleSaveBatch = async (e: FormEvent) => {
     e.preventDefault();
+    if (isPublicDemo) {
+      const now = new Date().toISOString();
+      setRecords((prev) => [
+        {
+          id: `demo-ph-${Date.now()}`,
+          ownerUid: "public-demo",
+          cropName,
+          quantityQuintals: Number(quantityQuintals) || 0,
+          moisturePct: Number(moisturePct) || 0,
+          storageMethod,
+          gradeQuality,
+          packagingType,
+          spoilageRiskPct: assessment.riskPct,
+          storageLocation: storageLocation || "Sample Storage Lot (Demo)",
+          notes: notes || "Simulated locally in Public Demo Mode.",
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...prev,
+      ]);
+      setNotice(`Simulated saving "${cropName}" storage lot locally in Demo Mode (live database unchanged).`);
+      setNotes("");
+      return;
+    }
     if (!user?.id || !user.emailVerified) {
       setError("Please sign in with a verified farmer account to record post-harvest batches.");
       return;
@@ -135,9 +168,20 @@ export function PostHarvestPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <PageHeader
-        title="Post-Harvest Storage & Loss Prevention"
-        subtitle="Check grain moisture safety thresholds, compare hermetic and godown storage practices, and track stored harvest batches by grade."
+        title={t("postHarvest.title")}
+        subtitle={t("postHarvest.subtitle")}
       />
+
+      {isPublicDemo && (
+        <div className="mb-5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#14532D]">
+          <span>
+            <strong>Read-Only Demo · Sample Storage Inventory:</strong> Test the live moisture spoilage calculator or simulate storing batches locally without touching live records.
+          </span>
+          <Link to="/sign-in" className="font-semibold underline text-[#14532D]">
+            {t("nav.signIn")} →
+          </Link>
+        </div>
+      )}
 
       {notice && (
         <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-sm text-[#166534]">
@@ -154,7 +198,7 @@ export function PostHarvestPage() {
           </div>
           {(!user || !user.emailVerified) && (
             <Link to="/farmer-auth" className="text-xs font-semibold underline text-[#14532D]">
-              Sign In
+              {t("nav.signIn")}
             </Link>
           )}
         </div>
@@ -295,7 +339,7 @@ export function PostHarvestPage() {
             type="submit"
             className="px-5 py-2.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white text-sm font-semibold min-h-[44px]"
           >
-            Save Stored Harvest Lot
+            {t("common.save")}
           </button>
         </form>
 
@@ -327,7 +371,7 @@ export function PostHarvestPage() {
         </h2>
         {records.length === 0 ? (
           <p className="text-sm text-[#4B5E50]">
-            No post-harvest batches logged yet. Log a stored harvest batch above.
+            {t("common.noData")}
           </p>
         ) : (
           <div className="divide-y divide-[#EEF4EE]">
@@ -348,7 +392,14 @@ export function PostHarvestPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void deletePostHarvestRecordInFirebase(rec.id)}
+                  onClick={() => {
+                    if (isPublicDemo) {
+                      setRecords((prev) => prev.filter((item) => item.id !== rec.id));
+                      setNotice(`Simulated removing "${rec.cropName}" batch locally in Demo Mode.`);
+                      return;
+                    }
+                    void deletePostHarvestRecordInFirebase(rec.id);
+                  }}
                   aria-label={`Delete ${rec.cropName} lot`}
                   className="p-2 rounded-lg text-[#991B1B] hover:bg-[#FEF2F2] self-start"
                 >

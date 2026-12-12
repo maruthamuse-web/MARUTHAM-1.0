@@ -1,731 +1,672 @@
 import {
   AlertCircle,
-  Camera,
-  Flag,
-  Heart,
-  ImagePlus,
-  MessageSquare,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  Users,
-  X,
+  Compass,
+  Layers,
+  MessageCircle,
+  Newspaper,
+  UserCircle,
+  Wifi,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
+import { CommunityFeedTab } from "../../components/community/CommunityFeedTab";
+import { CommunityGroupsTab } from "../../components/community/CommunityGroupsTab";
+import { CommunityMessagesTab } from "../../components/community/CommunityMessagesTab";
+import {
+  CommunityProfileModal,
+  CommunityProfileTab,
+} from "../../components/community/CommunityProfileTab";
+import { CommunitySearchTab } from "../../components/community/CommunitySearchTab";
 import { useAuth } from "../../context/AuthContext";
-import { CROP_GROWTH_STAGE_OPTIONS } from "../../data/indiaLocations";
+import { useLanguage } from "../../context/LanguageContext";
 import {
-  createCommunityPostInFirebase,
-  deleteCommunityPostFromFirebase,
-  replyCommunityPostInFirebase,
-  subscribeCommunityPosts,
-  toggleLikeCommunityPostInFirebase,
-  updateCommunityPostInFirebase,
-} from "../../services/firestoreService";
-import {
-  createCommunityReportInFirebase,
-  uploadCommunityImagesInFirebase,
-} from "../../services/modulesFirestoreService";
-import type { CommunityImageCategory, CommunityPost } from "../../types/marutham";
+  fetchCommunityBootstrap,
+  fetchCommunityConversations,
+  fetchCommunityPosts,
+  fetchPublicProfileByUid,
+  maybeShowBrowserCommunityNotification,
+  startDirectConversation,
+  subscribeCommunityEvents,
+  toggleFollowCommunityFarmer,
+} from "../../services/communityService";
+import { subscribeCommunityPosts } from "../../services/firestoreService";
+import type {
+  CommunityConversation,
+  CommunityGroup,
+  CommunityMessage,
+  CommunityPostItem,
+  CommunityPublicProfile,
+} from "../../types/community";
+import type { CommunityPost } from "../../types/marutham";
 
-const IMAGE_CATEGORIES: CommunityImageCategory[] = [
-  "Healthy Crop",
-  "Disease Symptom",
-  "Pest Sighting",
-  "Soil/Water",
-  "Harvest & Yield",
-];
+type CommunityTabKey = "feed" | "groups" | "messages" | "search" | "profile";
 
-const REPORT_REASONS = [
-  "Misleading agricultural chemical advice",
-  "Spam or unrelated promotion",
-  "Harassment or abusive language",
-  "Incorrect / unsafe dosage claim",
-];
+function mapLegacyFirestorePost(legacy: CommunityPost): CommunityPostItem {
+  const likes = Array.isArray(legacy.likedByUids) ? legacy.likedByUids : [];
+  const reactionMap: CommunityPostItem["reactionMap"] = {};
+  for (const uid of likes) {
+    reactionMap[uid] = "like";
+  }
+  return {
+    id: `fs-${legacy.id}`,
+    authorUid: legacy.authorUid || "legacy",
+    authorName: legacy.authorName,
+    authorAvatarUrl: "",
+    authorIsExpert: false,
+    groupId: null,
+    groupName: "",
+    category:
+      legacy.imageCategory === "Disease Symptom" || legacy.imageCategory === "Pest Sighting"
+        ? "Disease & Pest Help"
+        : legacy.imageCategory === "Harvest & Yield"
+        ? "Harvest Update"
+        : legacy.imageCategory === "Soil/Water"
+        ? "Soil/Water"
+        : "Healthy Crop",
+    title: legacy.title,
+    body: legacy.body,
+    cropName: legacy.cropName || legacy.cropTag || "General",
+    growthStage: legacy.growthStage || "",
+    state: legacy.state || "",
+    district: legacy.district || "",
+    showLocation: legacy.showLocation !== false,
+    language: "English",
+    imageUrls: legacy.imageUrls || [],
+    videoUrl: "",
+    mentionedUids: [],
+    isGroupAnnouncement: false,
+    likesCount: likes.length,
+    likedByUids: likes,
+    reactionMap,
+    reactionCounts: { like: likes.length, helpful: 0, celebrate: 0 },
+    commentsCount: legacy.replies?.length || 0,
+    sharesCount: 0,
+    bookmarkedByUids: [],
+    moderationStatus: legacy.moderationStatus || "active",
+    moderationReason: "",
+    comments: (legacy.replies || []).map((rep) => ({
+      id: rep.id,
+      postId: `fs-${legacy.id}`,
+      parentCommentId: null,
+      authorUid: "legacy",
+      authorName: rep.author,
+      authorAvatarUrl: "",
+      body: rep.text,
+      mentionedUids: [],
+      moderationStatus: "active",
+      createdAt: rep.createdAt,
+      updatedAt: rep.createdAt,
+    })),
+    createdAt: legacy.createdAt,
+    updatedAt: legacy.updatedAt || legacy.createdAt,
+  };
+}
 
 export function CommunityPage() {
   const { user } = useAuth();
-  const [posts, setPosts] = useState<CommunityPost[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingPostId, setEditingPostId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const { t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const paramTab = searchParams.get("tab") as CommunityTabKey | null;
+  const paramPostId = searchParams.get("post");
+  const paramGroupId = searchParams.get("group");
+  const paramConvId = searchParams.get("conv");
+  const paramFarmerUid = searchParams.get("farmer");
+
+  const [activeTab, setActiveTab] = useState<CommunityTabKey>(
+    paramTab && ["feed", "groups", "messages", "search", "profile"].includes(paramTab)
+      ? paramTab
+      : "feed"
+  );
+
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [posts, setPosts] = useState<CommunityPostItem[]>([]);
+  const [legacyPosts, setLegacyPosts] = useState<CommunityPostItem[]>([]);
+  const [totalPostsCount, setTotalPostsCount] = useState(0);
+  const [groups, setGroups] = useState<CommunityGroup[]>([]);
+  const [profiles, setProfiles] = useState<CommunityPublicProfile[]>([]);
+  const [myProfile, setMyProfile] = useState<CommunityPublicProfile | null>(null);
+  const [conversations, setConversations] = useState<CommunityConversation[]>([]);
+  const [liveMessages, setLiveMessages] = useState<CommunityMessage[]>([]);
+  const [typingByConv, setTypingByConv] = useState<
+    Record<string, { userId: string; displayName: string }>
+  >({});
+  const [wsConnected, setWsConnected] = useState(false);
+
+  const [inspectedProfile, setInspectedProfile] = useState<CommunityPublicProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  useEffect(() => {
+    if (paramTab && ["feed", "groups", "messages", "search", "profile"].includes(paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [paramTab]);
 
-  const [form, setForm] = useState({
-    authorName: "",
-    state: "",
-    district: "",
-    showLocation: true,
-    cropTag: "",
-    cropName: "",
-    growthStage: "Vegetative",
-    imageCategory: "Healthy Crop" as CommunityImageCategory,
-    imageUrls: [] as string[],
-    title: "",
-    body: "",
-  });
+  const selectTab = (next: CommunityTabKey) => {
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", next);
+    setSearchParams(nextParams, { replace: true });
+  };
 
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, { author: string; text: string }>>({});
-  const [reportTarget, setReportTarget] = useState<CommunityPost | null>(null);
-  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
-  const [reportDetails, setReportDetails] = useState("");
+  const loadBootstrap = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchCommunityBootstrap();
+      setPosts(data.posts);
+      setTotalPostsCount(data.totalPostsCount);
+      setGroups(data.groups);
+      setProfiles(data.profiles);
+      setMyProfile(data.myProfile);
+
+      if (user?.id) {
+        const convRes = await fetchCommunityConversations();
+        setConversations(convRes.conversations);
+      } else {
+        setConversations([]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load farmer community.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
 
   useEffect(() => {
-    const unsubscribe = subscribeCommunityPosts(setPosts, (err) => setError(err.message));
-    return () => unsubscribe();
+    void loadBootstrap();
+  }, [loadBootstrap]);
+
+  useEffect(() => {
+    if (activeTab === "messages" && user?.id) {
+      void fetchCommunityConversations()
+        .then((res) => setConversations(res.conversations))
+        .catch(() => {});
+    }
+  }, [activeTab, user?.id]);
+
+  // Preserve & bridge legacy Firestore community posts read-only
+  useEffect(() => {
+    const unsub = subscribeCommunityPosts(
+      (list) => {
+        setLegacyPosts(list.map(mapLegacyFirestorePost));
+      },
+      () => {
+        // non-fatal if Firestore offline
+      }
+    );
+    return () => unsub();
   }, []);
 
+  // Open deep-linked farmer profile modal if ?farmer=...
   useEffect(() => {
-    if (user && !editingPostId) {
-      setForm((f) => ({
-        ...f,
-        authorName: f.authorName || user.fullName,
-        state: f.state || user.state || "",
-        district: f.district || user.district || "",
-      }));
-    }
-  }, [user, editingPostId]);
+    if (!paramFarmerUid) return;
+    void fetchPublicProfileByUid(paramFarmerUid)
+      .then((res) => setInspectedProfile(res.profile))
+      .catch(() => {});
+  }, [paramFarmerUid]);
 
-  const filteredPosts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return posts.filter((p) => {
-      const catOk =
-        categoryFilter === "All" || (p.imageCategory || "Healthy Crop") === categoryFilter;
-      const searchOk =
-        !q ||
-        p.title.toLowerCase().includes(q) ||
-        p.body.toLowerCase().includes(q) ||
-        (p.cropName || p.cropTag).toLowerCase().includes(q) ||
-        p.district.toLowerCase().includes(q) ||
-        p.authorName.toLowerCase().includes(q);
-      return catOk && searchOk;
-    });
-  }, [posts, search, categoryFilter]);
-
-  const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    if (!user?.id || !user.emailVerified) {
-      setError("Please sign in with a verified farmer account to upload field photos.");
-      return;
-    }
-    const remainingSlots = Math.max(0, 4 - form.imageUrls.length);
-    if (remainingSlots === 0) {
-      setError("Maximum 4 photos allowed per community post.");
-      return;
-    }
-    setUploadingPhotos(true);
-    setError(null);
-    try {
-      const urls = await uploadCommunityImagesInFirebase(
-        user.id,
-        files.slice(0, remainingSlots)
-      );
-      setForm((prev) => ({
-        ...prev,
-        imageUrls: [...prev.imageUrls, ...urls].slice(0, 4),
-      }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload selected crop photo.");
-    } finally {
-      setUploadingPhotos(false);
-    }
-  };
-
-  const handleRemoveImageUrl = (idx: number) => {
-    setForm((prev) => ({
-      ...prev,
-      imageUrls: prev.imageUrls.filter((_, i) => i !== idx),
-    }));
-  };
-
-  const resetForm = () => {
-    setEditingPostId(null);
-    setForm({
-      authorName: user?.fullName || "",
-      state: user?.state || "",
-      district: user?.district || "",
-      showLocation: true,
-      cropTag: "",
-      cropName: "",
-      growthStage: "Vegetative",
-      imageCategory: "Healthy Crop",
-      imageUrls: [],
-      title: "",
-      body: "",
-    });
-    setShowForm(false);
-  };
-
-  const startEditPost = (post: CommunityPost) => {
-    setEditingPostId(post.id);
-    setForm({
-      authorName: post.authorName,
-      state: post.state || user?.state || "",
-      district: post.district === "Location hidden" ? "" : post.district,
-      showLocation: post.showLocation !== false,
-      cropTag: post.cropTag,
-      cropName: post.cropName || post.cropTag,
-      growthStage: post.growthStage || "Vegetative",
-      imageCategory: post.imageCategory || "Healthy Crop",
-      imageUrls: post.imageUrls || [],
-      title: post.title,
-      body: post.body,
-    });
-    setShowForm(true);
-    setError(null);
-    setNotice(null);
-  };
-
-  const handleSavePost = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!user || !user.emailVerified) {
-      setError("Please sign in with a verified farmer account to share a field update.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      if (editingPostId) {
-        await updateCommunityPostInFirebase(editingPostId, {
-          title: form.title,
-          body: form.body,
-          cropTag: form.cropTag || form.cropName || "General",
-          cropName: form.cropName || form.cropTag,
-          growthStage: form.growthStage,
-          imageCategory: form.imageCategory,
-          imageUrls: form.imageUrls,
-          state: form.state,
-          district: form.district,
-          showLocation: form.showLocation,
+  // Real-Time WebSocket Event Stream
+  useEffect(() => {
+    const unsub = subscribeCommunityEvents((ev) => {
+      if (ev.type === "connected") {
+        setWsConnected(true);
+        const onlineSet = new Set(ev.onlineUserIds);
+        setProfiles((prev) =>
+          prev.map((p) => ({
+            ...p,
+            isOnline: p.showOnlineStatus !== false && onlineSet.has(p.userId),
+          }))
+        );
+      } else if (ev.type === "post:created") {
+        setPosts((prev) => [ev.post, ...prev.filter((p) => p.id !== ev.post.id)]);
+      } else if (ev.type === "post:updated") {
+        setPosts((prev) => prev.map((p) => (p.id === ev.post.id ? ev.post : p)));
+      } else if (ev.type === "post:deleted") {
+        setPosts((prev) => prev.filter((p) => p.id !== ev.postId));
+      } else if (ev.type === "reaction:updated") {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === ev.postId
+              ? {
+                  ...p,
+                  likesCount: ev.likesCount,
+                  likedByUids: ev.likedByUids,
+                  reactionMap: ev.reactionMap,
+                  reactionCounts: ev.reactionCounts,
+                }
+              : p
+          )
+        );
+      } else if (ev.type === "comment:created") {
+        setPosts((prev) =>
+          prev.map((p) => {
+            if (p.id !== ev.postId) return p;
+            const exists = p.comments.some((c) => c.id === ev.comment.id);
+            return {
+              ...p,
+              comments: exists ? p.comments : [...p.comments, ev.comment],
+              commentsCount: ev.commentsCount,
+            };
+          })
+        );
+      } else if (ev.type === "comment:updated") {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === ev.postId
+              ? {
+                  ...p,
+                  comments: p.comments.map((c) => (c.id === ev.comment.id ? ev.comment : c)),
+                }
+              : p
+          )
+        );
+      } else if (ev.type === "comment:deleted") {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === ev.postId
+              ? {
+                  ...p,
+                  comments: p.comments.filter(
+                    (c) => c.id !== ev.commentId && c.parentCommentId !== ev.commentId
+                  ),
+                  commentsCount: ev.commentsCount,
+                }
+              : p
+          )
+        );
+      } else if (ev.type === "group:updated") {
+        setGroups((prev) => {
+          const exists = prev.some((g) => g.id === ev.group.id);
+          if (!exists) return [...prev, ev.group];
+          return prev.map((g) => (g.id === ev.group.id ? { ...g, ...ev.group } : g));
         });
-        setNotice("Community post updated.");
-      } else {
-        await createCommunityPostInFirebase({
-          authorName: form.authorName || user.fullName,
-          state: form.state || user.state,
-          district: form.district || user.district || "India",
-          showLocation: form.showLocation,
-          cropTag: form.cropTag || form.cropName || "General",
-          cropName: form.cropName || form.cropTag,
-          growthStage: form.growthStage,
-          imageCategory: form.imageCategory,
-          imageUrls: form.imageUrls,
-          title: form.title,
-          body: form.body,
+      } else if (ev.type === "profile:updated") {
+        setProfiles((prev) => {
+          const exists = prev.some((p) => p.userId === ev.profile.userId);
+          return exists
+            ? prev.map((p) => (p.userId === ev.profile.userId ? ev.profile : p))
+            : [...prev, ev.profile];
         });
-        setNotice("Field update published to Farmer Community.");
+        if (user?.id && ev.profile.userId === user.id) {
+          setMyProfile(ev.profile);
+        }
+      } else if (ev.type === "presence:update") {
+        setProfiles((prev) =>
+          prev.map((p) =>
+            p.userId === ev.userId
+              ? { ...p, isOnline: ev.isOnline, lastActiveAt: ev.lastActiveAt }
+              : p
+          )
+        );
+        setConversations((prev) =>
+          prev.map((c) => ({
+            ...c,
+            participants: c.participants.map((part) =>
+              part.userId === ev.userId && part.showOnlineStatus
+                ? { ...part, isOnline: ev.isOnline }
+                : part
+            ),
+          }))
+        );
+      } else if (ev.type === "message:created") {
+        setLiveMessages((prev) => [...prev.slice(-150), ev.message]);
+        setConversations((prev) => {
+          const others = prev.filter((c) => c.id !== ev.conversation.id);
+          return [ev.conversation, ...others];
+        });
+      } else if (ev.type === "message:read") {
+        setLiveMessages((prev) =>
+          prev.map((m) =>
+            m.conversationId === ev.conversationId && ev.messageIds.includes(m.id)
+              ? {
+                  ...m,
+                  deliveryStatus: "read",
+                  readByUids: Array.from(new Set([...m.readByUids, ev.readerUid])),
+                }
+              : m
+          )
+        );
+      } else if (ev.type === "typing:update") {
+        setTypingByConv((prev) => {
+          const next = { ...prev };
+          if (ev.isTyping) {
+            next[ev.conversationId] = { userId: ev.userId, displayName: ev.displayName };
+          } else {
+            delete next[ev.conversationId];
+          }
+          return next;
+        });
+      } else if (ev.type === "notification:created") {
+        maybeShowBrowserCommunityNotification(ev.notification);
       }
-      resetForm();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to publish post.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    });
+    return () => unsub();
+  }, [user?.id]);
 
-  const handleReply = async (post: CommunityPost, e: FormEvent) => {
-    e.preventDefault();
-    if (!user || !user.emailVerified) {
-      setError("Please sign in with a verified farmer account to post a reply.");
-      return;
-    }
-    const draft = replyDrafts[post.id] || { author: user.fullName, text: "" };
-    const author = (draft.author || user.fullName).trim();
-    const text = draft.text.trim();
-    if (!author || !text) return;
-    setError(null);
-    try {
-      await replyCommunityPostInFirebase(post, { author, text });
-      setReplyDrafts((prev) => ({ ...prev, [post.id]: { author: user.fullName, text: "" } }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to submit reply.");
-    }
-  };
+  const combinedPosts = useMemo(() => {
+    const ids = new Set(posts.map((p) => p.title.toLowerCase()));
+    const filteredLegacy = legacyPosts.filter((lp) => !ids.has(lp.title.toLowerCase()));
+    return [...posts, ...filteredLegacy];
+  }, [posts, legacyPosts]);
 
-  const handleToggleLike = async (post: CommunityPost) => {
-    if (!user?.id || !user.emailVerified) {
-      setError("Please sign in with a verified account to appreciate field posts.");
-      return;
-    }
-    setError(null);
-    try {
-      await toggleLikeCommunityPostInFirebase(post, user.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update post like.");
-    }
-  };
+  const unreadMessagesCount = useMemo(
+    () => conversations.reduce((acc, c) => acc + (c.unreadCount || 0), 0),
+    [conversations]
+  );
 
-  const handleSubmitReport = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!reportTarget || !user?.id || !user.emailVerified) {
-      setError("Sign in with a verified account to submit a moderation report.");
-      return;
-    }
-    setError(null);
+  const handleLoadMorePosts = async () => {
+    setLoadingMore(true);
     try {
-      await createCommunityReportInFirebase({
-        post: reportTarget,
-        reporterUid: user.id,
-        reporterName: user.fullName || user.email,
-        reason: reportReason,
-        details: reportDetails,
+      const res = await fetchCommunityPosts({ offset: posts.length, limit: 20 });
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...res.posts.filter((p) => !seen.has(p.id))];
       });
-      setNotice("Report submitted for administrator moderation review.");
-      setReportTarget(null);
-      setReportDetails("");
+      setTotalPostsCount(res.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit report.");
+      setError(err instanceof Error ? err.message : "Failed to load more posts.");
+    } finally {
+      setLoadingMore(false);
     }
+  };
+
+  const handleOpenFarmerProfile = async (uid: string) => {
+    if (!uid || uid === "legacy") return;
+    const cached = profiles.find((p) => p.userId === uid);
+    if (cached) {
+      setInspectedProfile(cached);
+    }
+    try {
+      const res = await fetchPublicProfileByUid(uid);
+      setInspectedProfile(res.profile);
+    } catch {
+      // keep cached if available
+    }
+  };
+
+  const handleStartDirectMessage = async (targetUid: string) => {
+    if (!user?.id) {
+      setError("Please sign in to send direct messages to farmers.");
+      return;
+    }
+    try {
+      const { conversation } = await startDirectConversation(targetUid);
+      setConversations((prev) => [
+        conversation,
+        ...prev.filter((c) => c.id !== conversation.id),
+      ]);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.set("tab", "messages");
+      nextParams.set("conv", conversation.id);
+      setSearchParams(nextParams, { replace: true });
+      setActiveTab("messages");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open direct message.");
+    }
+  };
+
+  const handleOpenPost = (postId: string) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", "feed");
+    nextParams.set("post", postId);
+    setSearchParams(nextParams, { replace: true });
+    setActiveTab("feed");
+    setTimeout(() => {
+      document.getElementById(`post-${postId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+  };
+
+  const handleOpenGroup = (groupId: string) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", "groups");
+    nextParams.set("group", groupId);
+    setSearchParams(nextParams, { replace: true });
+    setActiveTab("groups");
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-        <PageHeader
-          title="Farmer Community"
-          subtitle="Share field photos, pest sightings, crop stage updates, and proven cultivation practices with verified farmers across India."
-        />
+        <PageHeader title={t("community.title")} subtitle={t("community.subtitle")} />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-[11px] font-semibold text-[#166534] self-start sm:self-center">
+          <Wifi className={`w-3.5 h-3.5 ${wsConnected ? "text-[#16A34A]" : "text-[#94A3B8]"}`} />
+          <span>{wsConnected ? "Live Sync Active" : "Connecting..."}</span>
+        </div>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 mb-6 border-b border-[#DCE8DC] pb-3">
         <button
           type="button"
-          onClick={() => {
-            if (showForm) resetForm();
-            else setShowForm(true);
-          }}
-          className="self-start sm:self-center inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white text-sm font-semibold min-h-[44px] whitespace-nowrap"
+          onClick={() => selectTab("feed")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold min-h-[42px] transition-colors ${
+            activeTab === "feed"
+              ? "bg-[#0f4c29] text-white"
+              : "bg-white border border-[#DCE8DC] text-[#334438] hover:bg-[#F7FAF7]"
+          }`}
         >
-          {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          <span>{showForm ? "Cancel" : "Share Field Update"}</span>
+          <Newspaper className="w-4 h-4" />
+          <span>{t("community.tabFeed")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("groups")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold min-h-[42px] transition-colors ${
+            activeTab === "groups"
+              ? "bg-[#0f4c29] text-white"
+              : "bg-white border border-[#DCE8DC] text-[#334438] hover:bg-[#F7FAF7]"
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>
+            {t("community.tabGroups")} ({groups.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("messages")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold min-h-[42px] transition-colors ${
+            activeTab === "messages"
+              ? "bg-[#0f4c29] text-white"
+              : "bg-white border border-[#DCE8DC] text-[#334438] hover:bg-[#F7FAF7]"
+          }`}
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>{t("community.tabMessages")}</span>
+          {unreadMessagesCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold tabular-nums">
+              {unreadMessagesCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("search")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold min-h-[42px] transition-colors ${
+            activeTab === "search"
+              ? "bg-[#0f4c29] text-white"
+              : "bg-white border border-[#DCE8DC] text-[#334438] hover:bg-[#F7FAF7]"
+          }`}
+        >
+          <Compass className="w-4 h-4" />
+          <span>{t("community.tabSearch")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("profile")}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold min-h-[42px] transition-colors ${
+            activeTab === "profile"
+              ? "bg-[#0f4c29] text-white"
+              : "bg-white border border-[#DCE8DC] text-[#334438] hover:bg-[#F7FAF7]"
+          }`}
+        >
+          <UserCircle className="w-4 h-4" />
+          <span>{t("community.tabProfile")}</span>
         </button>
       </div>
 
       {notice && (
-        <div className="mb-5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-sm text-[#166534]">
-          {notice}
+        <div className="mb-5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-sm text-[#166534] flex items-center justify-between gap-2">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="text-xs underline font-semibold">
+            Dismiss
+          </button>
         </div>
       )}
 
       {error && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]">
+        <div className="mb-5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
-          {(!user || !user.emailVerified) && (
-            <Link to="/farmer-auth" className="text-xs font-semibold underline text-[#14532D]">
-              Sign In
-            </Link>
-          )}
-        </div>
-      )}
-
-      {showForm && (
-        <form onSubmit={handleSavePost} className="mb-6 rounded-2xl border border-[#DCE8DC] bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-[#14532D]">
-              {editingPostId ? "Edit Your Field Update" : "New Farmer Community Update"}
-            </h2>
-            <label className="flex items-center gap-2 text-xs font-medium text-[#334438] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.showLocation}
-                onChange={(e) => setForm({ ...form, showLocation: e.target.checked })}
-                className="w-4 h-4 accent-[#0f4c29]"
-              />
-              <span>Show State &amp; District publicly</span>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Your Name *"
-              value={form.authorName}
-              onChange={(e) => setForm({ ...form, authorName: e.target.value })}
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-            />
-            <input
-              type="text"
-              placeholder="State (optional)"
-              disabled={!form.showLocation}
-              value={form.state}
-              onChange={(e) => setForm({ ...form, state: e.target.value })}
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px] disabled:bg-[#F3F4F6]"
-            />
-            <input
-              type="text"
-              placeholder="District"
-              disabled={!form.showLocation}
-              value={form.district}
-              onChange={(e) => setForm({ ...form, district: e.target.value })}
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px] disabled:bg-[#F3F4F6]"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Crop Name (e.g., Samba Paddy) *"
-              value={form.cropName}
-              onChange={(e) => setForm({ ...form, cropName: e.target.value, cropTag: e.target.value })}
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-            />
-            <select
-              value={form.growthStage}
-              onChange={(e) => setForm({ ...form, growthStage: e.target.value })}
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[44px]"
-            >
-              {CROP_GROWTH_STAGE_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  Stage: {st}
-                </option>
-              ))}
-            </select>
-            <select
-              value={form.imageCategory}
-              onChange={(e) =>
-                setForm({ ...form, imageCategory: e.target.value as CommunityImageCategory })
-              }
-              className="px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm bg-white min-h-[44px]"
-            >
-              {IMAGE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  Category: {cat}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <input
-            type="text"
-            required
-            placeholder="Headline (e.g., Drip fertigation schedule that improved tomato yield)"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-          />
-
-          <textarea
-            rows={3}
-            required
-            placeholder="Describe what you observed in your field, treatments tried, or questions for fellow farmers..."
-            value={form.body}
-            onChange={(e) => setForm({ ...form, body: e.target.value })}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm"
-          />
-
-          {/* Photo upload up to 4 images */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#CBD8CB] bg-[#F7FAF7] hover:bg-[#EAF5EC] text-xs font-semibold text-[#14532D] cursor-pointer">
-                <Camera className="w-4 h-4" />
-                <span>{uploadingPhotos ? "Uploading..." : "Take Crop Photo"}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  capture="environment"
-                  onChange={(e) => void handlePhotoUpload(e)}
-                  className="sr-only"
-                />
-              </label>
-
-              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#CBD8CB] bg-[#F7FAF7] hover:bg-[#EAF5EC] text-xs font-semibold text-[#14532D] cursor-pointer">
-                <ImagePlus className="w-4 h-4" />
-                <span>Gallery Upload (up to 4 photos, 8 MB max each)</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  onChange={(e) => void handlePhotoUpload(e)}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-
-            {form.imageUrls.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {form.imageUrls.map((url, idx) => (
-                  <div
-                    key={`${url}-${idx}`}
-                    className="relative rounded-xl overflow-hidden border border-[#DCE8DC] aspect-[4/3] bg-[#F4F9F4]"
-                  >
-                    <img
-                      src={url}
-                      alt={`Crop community upload ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImageUrl(idx)}
-                      aria-label="Remove uploaded photo"
-                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-white/90 text-[#991B1B] shadow"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting || uploadingPhotos}
-            className="px-5 py-2.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white text-sm font-semibold min-h-[44px]"
-          >
-            {submitting
-              ? "Saving..."
-              : editingPostId
-              ? "Save Post Changes"
-              : "Post to Community"}
+          <button type="button" onClick={() => setError(null)} className="text-xs underline font-semibold">
+            Dismiss
           </button>
-        </form>
-      )}
-
-      {/* Search & Filter Bar */}
-      <div className="rounded-2xl border border-[#DCE8DC] bg-white p-4 mb-6 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#5E7263] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search posts by crop, district, symptom, or author..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {["All", ...IMAGE_CATEGORIES].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                categoryFilter === cat
-                  ? "bg-[#0f4c29] text-white"
-                  : "bg-[#F4F9F4] text-[#334438] hover:bg-[#EAF5EC]"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Report Modal */}
-      {reportTarget && (
-        <div className="mb-6 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-base font-bold text-[#991B1B]">
-              Report Post for Moderation Review: &ldquo;{reportTarget.title}&rdquo;
-            </h3>
-            <button
-              type="button"
-              onClick={() => setReportTarget(null)}
-              className="text-xs font-semibold text-[#991B1B] underline"
-            >
-              Cancel
-            </button>
-          </div>
-          <form onSubmit={handleSubmitReport} className="space-y-3">
-            <select
-              value={reportReason}
-              onChange={(e) => setReportReason(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#FECACA] bg-white text-sm"
-            >
-              {REPORT_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-            <textarea
-              rows={2}
-              value={reportDetails}
-              onChange={(e) => setReportDetails(e.target.value)}
-              placeholder="Optional details for the moderator..."
-              className="w-full px-3 py-2 rounded-xl border border-[#FECACA] bg-white text-sm"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-[#991B1B] text-white text-xs font-semibold"
-            >
-              Submit Report
-            </button>
-          </form>
         </div>
       )}
 
-      {filteredPosts.length === 0 ? (
-        <div className="rounded-2xl border border-[#DCE8DC] bg-white p-8 text-sm text-[#4B5E50]">
-          No matching community discussions found. Share a field update above or clear filters.
+      {loading ? (
+        <div className="rounded-2xl border border-[#DCE8DC] bg-white p-10 text-center text-sm text-[#5E7263]">
+          {t("common.loading")}
         </div>
       ) : (
-        <div className="space-y-5">
-          {filteredPosts.map((post) => {
-            const draft = replyDrafts[post.id] || { author: user?.fullName || "", text: "" };
-            const isOwner = Boolean(user?.id && post.authorUid === user.id);
-            const likedByMe = Boolean(user?.id && post.likedByUids?.includes(user.id));
-            const likesCount = post.likedByUids?.length || 0;
+        <>
+          {activeTab === "feed" && (
+            <CommunityFeedTab
+              user={user}
+              posts={combinedPosts}
+              groups={groups}
+              highlightedPostId={paramPostId}
+              hasMore={posts.length < totalPostsCount}
+              loadingMore={loadingMore}
+              onLoadMore={() => void handleLoadMorePosts()}
+              onPostsMutated={(post, mode) => {
+                if (mode === "delete") {
+                  setPosts((prev) => prev.filter((p) => p.id !== post.id));
+                } else {
+                  setPosts((prev) => {
+                    const exists = prev.some((p) => p.id === post.id);
+                    return exists
+                      ? prev.map((p) => (p.id === post.id ? post : p))
+                      : [post, ...prev];
+                  });
+                }
+              }}
+              onOpenFarmerProfile={(uid) => void handleOpenFarmerProfile(uid)}
+              onNotice={(m) => {
+                setNotice(m);
+                setError(null);
+              }}
+              onError={(m) => setError(m || null)}
+            />
+          )}
 
-            return (
-              <article key={post.id} className="rounded-2xl border border-[#DCE8DC] bg-white p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs text-[#166534] font-medium">
-                    <Users className="w-4 h-4" />
-                    <span>
-                      {post.authorName}
-                      {post.showLocation !== false && post.district
-                        ? ` · ${post.district}${post.state ? `, ${post.state}` : ""}`
-                        : ""}
-                      {" · "}
-                      {post.cropName || post.cropTag}
-                      {post.growthStage ? ` (${post.growthStage})` : ""}
-                      {post.imageCategory ? ` · ${post.imageCategory}` : ""}
-                      {" · "}
-                      {new Date(post.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
+          {activeTab === "groups" && (
+            <CommunityGroupsTab
+              user={user}
+              groups={groups}
+              posts={posts}
+              profiles={profiles}
+              initialGroupId={paramGroupId}
+              liveMessages={liveMessages}
+              onGroupUpdated={(grp) =>
+                setGroups((prev) => {
+                  const exists = prev.some((g) => g.id === grp.id);
+                  return exists
+                    ? prev.map((g) => (g.id === grp.id ? grp : g))
+                    : [...prev, grp];
+                })
+              }
+              onPostCreated={(post) =>
+                setPosts((prev) => [post, ...prev.filter((p) => p.id !== post.id)])
+              }
+              onOpenPost={handleOpenPost}
+              onOpenFarmerProfile={(uid) => void handleOpenFarmerProfile(uid)}
+              onNotice={(m) => {
+                setNotice(m);
+                setError(null);
+              }}
+              onError={(m) => setError(m || null)}
+            />
+          )}
 
-                  <div className="flex items-center gap-1.5">
-                    {post.moderationStatus === "flagged" && (
-                      <span className="text-[11px] font-semibold text-[#92400E]">
-                        Under Moderation Review
-                      </span>
-                    )}
-                    {isOwner && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => startEditPost(post)}
-                          aria-label={`Edit post ${post.title}`}
-                          className="p-1.5 rounded-lg border border-[#DCE8DC] text-[#14532D] hover:bg-[#EFF7F0]"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void deleteCommunityPostFromFirebase(post.id)}
-                          aria-label={`Delete post ${post.title}`}
-                          className="p-1.5 rounded-lg border border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                    {!isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => setReportTarget(post)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E5E7EB] text-[11px] font-medium text-[#5E7263] hover:text-[#991B1B]"
-                      >
-                        <Flag className="w-3 h-3" />
-                        <span>Report</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
+          {activeTab === "messages" && (
+            <CommunityMessagesTab
+              user={user}
+              conversations={conversations}
+              profiles={profiles}
+              initialConversationId={paramConvId}
+              liveMessages={liveMessages}
+              typingByConversation={typingByConv}
+              onConversationsUpdated={(conv) =>
+                setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)])
+              }
+              onError={(m) => setError(m || null)}
+            />
+          )}
 
-                <h2 className="font-display text-xl font-bold text-[#0F1F14] mt-2">{post.title}</h2>
-                <p className="text-sm text-[#334438] mt-2 leading-relaxed whitespace-pre-wrap">
-                  {post.body}
-                </p>
+          {activeTab === "search" && (
+            <CommunitySearchTab
+              onOpenPost={handleOpenPost}
+              onOpenGroup={handleOpenGroup}
+              onOpenFarmerProfile={(uid) => void handleOpenFarmerProfile(uid)}
+              onStartDirectMessage={(uid) => void handleStartDirectMessage(uid)}
+              onError={(m) => setError(m || null)}
+            />
+          )}
 
-                {post.imageUrls && post.imageUrls.length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
-                    {post.imageUrls.map((url, idx) => (
-                      <div
-                        key={`${post.id}-img-${idx}`}
-                        className="rounded-xl overflow-hidden border border-[#DCE8DC] aspect-[4/3] bg-[#F4F9F4]"
-                      >
-                        <img
-                          src={url}
-                          alt={`${post.cropName || post.cropTag} field photo ${idx + 1}`}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-4 pt-3 border-t border-[#EEF4EE] flex items-center gap-4 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleLike(post)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition-colors ${
-                      likedByMe
-                        ? "border-[#0f4c29] bg-[#EAF5EC] text-[#0f4c29]"
-                        : "border-[#DCE8DC] text-[#4B5E50] hover:bg-[#F7FAF7]"
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${likedByMe ? "fill-current" : ""}`} />
-                    <span className="tabular-nums">Helpful ({likesCount})</span>
-                  </button>
-                  <div className="flex items-center gap-1.5 font-semibold text-[#4B5E50]">
-                    <MessageSquare className="w-4 h-4 text-[#16A34A]" />
-                    <span className="tabular-nums">{post.replies.length} Replies</span>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {post.replies.map((rep) => (
-                    <div key={rep.id} className="rounded-xl bg-[#F7FAF7] p-3 text-sm">
-                      <p className="text-xs font-semibold text-[#14532D]">{rep.author}</p>
-                      <p className="text-[#334438] mt-0.5">{rep.text}</p>
-                    </div>
-                  ))}
-
-                  <form
-                    onSubmit={(e) => void handleReply(post, e)}
-                    className="flex flex-col sm:flex-row gap-2 pt-1"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Your name"
-                      value={draft.author}
-                      onChange={(e) =>
-                        setReplyDrafts((prev) => ({
-                          ...prev,
-                          [post.id]: { ...draft, author: e.target.value },
-                        }))
-                      }
-                      className="sm:w-40 px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs min-h-[40px]"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Write a helpful reply..."
-                      value={draft.text}
-                      onChange={(e) =>
-                        setReplyDrafts((prev) => ({
-                          ...prev,
-                          [post.id]: { ...draft, text: e.target.value },
-                        }))
-                      }
-                      className="flex-1 px-3 py-2 rounded-xl border border-[#CBD8CB] text-xs min-h-[40px]"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-xl border border-[#14532D] text-[#14532D] hover:bg-[#EFF7F0] text-xs font-semibold min-h-[40px]"
-                    >
-                      Reply
-                    </button>
-                  </form>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+          {activeTab === "profile" && (
+            <CommunityProfileTab
+              user={user}
+              profile={myProfile}
+              allProfiles={profiles}
+              onProfileUpdated={(updated) => {
+                setMyProfile(updated);
+                setProfiles((prev) =>
+                  prev.map((p) => (p.userId === updated.userId ? updated : p))
+                );
+              }}
+              onStartDirectMessage={(uid) => void handleStartDirectMessage(uid)}
+              onOpenFarmerProfile={(uid) => void handleOpenFarmerProfile(uid)}
+              onNotice={(m) => {
+                setNotice(m);
+                setError(null);
+              }}
+              onError={(m) => setError(m || null)}
+            />
+          )}
+        </>
       )}
+
+      <CommunityProfileModal
+        profile={inspectedProfile}
+        currentUserId={user?.id}
+        isFollowing={Boolean(
+          inspectedProfile && myProfile?.followingUids.includes(inspectedProfile.userId)
+        )}
+        onClose={() => setInspectedProfile(null)}
+        onToggleFollow={async (uid) => {
+          try {
+            const res = await toggleFollowCommunityFarmer(uid);
+            setMyProfile(res.myProfile);
+            setInspectedProfile(res.targetProfile);
+            setProfiles((prev) =>
+              prev.map((p) => (p.userId === res.targetProfile.userId ? res.targetProfile : p))
+            );
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not update follow status.");
+          }
+        }}
+        onStartDirectMessage={(uid) => void handleStartDirectMessage(uid)}
+      />
     </div>
   );
 }
