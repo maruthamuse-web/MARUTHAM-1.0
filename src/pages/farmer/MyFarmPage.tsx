@@ -282,7 +282,7 @@ export function MyFarmPage() {
         status: "active",
         soilType: cropForm.soilType,
         irrigationType: cropForm.irrigationType,
-        notes: cropForm.notes || "Simulated locally in Public Read-Only Demo Mode.",
+        notes: cropForm.notes || "Local farm crop record.",
         createdAt: now,
         updatedAt: now,
       };
@@ -290,7 +290,7 @@ export function MyFarmPage() {
       setShowAddCrop(false);
       setInitialFiles([]);
       setNotice(
-        `Simulated adding "${cropForm.cropName}" locally in Demo Mode (live database unchanged).`
+        `Added "${cropForm.cropName}" locally. Sign in to save and sync across devices.`
       );
       return;
     }
@@ -425,7 +425,7 @@ export function MyFarmPage() {
   const handleQuickPhotoUpload = async (crop: FarmerCropRecord, files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (isPublicDemo) {
-      setNotice("Photo uploads are disabled in Public Read-Only Demo Mode. Sign in with a farmer account to store crop field images.");
+      setNotice("Sign in with a farmer account to upload and sync crop field photos to the cloud.");
       return;
     }
     setUploadingCropId(crop.id);
@@ -556,8 +556,8 @@ export function MyFarmPage() {
       {isPublicDemo ? (
         <div className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 mb-6 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-[#14532D]">
           <div>
-            <strong>Read-Only Demo · Sample Farm Profile:</strong> Showing synthetic farm data for{" "}
-            <strong>{DEMO_FARMER_PROFILE.fullName}</strong> ({DEMO_FARMER_PROFILE.district}, {DEMO_FARMER_PROFILE.state}). Any additions or stage edits below run locally in your browser without writing to Firebase.
+            <strong>Sample Farm Profile:</strong> Showing farm records for{" "}
+            <strong>{DEMO_FARMER_PROFILE.fullName}</strong> ({DEMO_FARMER_PROFILE.district}, {DEMO_FARMER_PROFILE.state}). Sign in to view and manage your private live farm data.
           </div>
           <Link
             to="/sign-in"

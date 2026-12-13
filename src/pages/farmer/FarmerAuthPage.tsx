@@ -652,6 +652,14 @@ export function FarmerAuthPage({ initialMode }: FarmerAuthPageProps) {
               <Lock className="w-4 h-4" />
               <span>{submitting ? t("auth.signingIn") : t("auth.signInBtn")}</span>
             </button>
+
+            <Link
+              to="/console/login"
+              className="w-full py-3 rounded-xl bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#14532D] border-2 border-[#14532D] font-semibold text-sm min-h-[48px] flex items-center justify-center gap-2 transition-colors shadow-sm"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#16A34A]" />
+              <span>Admin Sign In</span>
+            </Link>
           </form>
         )}
 
@@ -1297,7 +1305,7 @@ export function FarmerAuthPage({ initialMode }: FarmerAuthPageProps) {
         )}
 
         <div className="pt-3 border-t border-[#EEF4EE] flex items-center justify-between text-xs text-[#5E7263]">
-          <span>MARUTHAM Public Demonstration</span>
+          <span>MARUTHAM Smart Agriculture</span>
           <Link to="/" className="text-[#14532D] font-semibold hover:underline">
             {t("nav.home")}
           </Link>

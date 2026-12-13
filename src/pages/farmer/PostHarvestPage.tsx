@@ -175,7 +175,7 @@ export function PostHarvestPage() {
       {isPublicDemo && (
         <div className="mb-5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#14532D]">
           <span>
-            <strong>Read-Only Demo · Sample Storage Inventory:</strong> Test the live moisture spoilage calculator or simulate storing batches locally without touching live records.
+            <strong>Sample Storage Inventory:</strong> Calculate moisture spoilage risks and estimate storage life for post-harvest crops.
           </span>
           <Link to="/sign-in" className="font-semibold underline text-[#14532D]">
             {t("nav.signIn")} →

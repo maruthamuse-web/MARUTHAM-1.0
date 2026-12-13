@@ -1,8 +1,7 @@
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   KeyRound,
@@ -24,7 +23,6 @@ export function AdminLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showEmailForm, setShowEmailForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,25 +132,27 @@ export function AdminLoginPage() {
           <form onSubmit={handleForgotSubmit} className="space-y-4">
             <div>
               <label htmlFor="reset-email" className="block text-xs font-semibold text-[#0f172a] mb-1">
-                Administrator Email Address
+                Administrator Email Address *
               </label>
               <input
                 id="reset-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="administrator@marutham.org"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#0f4c29]/20 focus:border-[#0f4c29]"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] text-white font-semibold text-sm min-h-[48px]"
+              className="w-full py-3 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white font-semibold text-sm min-h-[48px] flex items-center justify-center gap-2 transition-colors"
             >
-              {loading ? "Sending..." : "Send Reset Link"}
+              <KeyRound className="w-4 h-4 text-[#86EFAC]" />
+              <span>{loading ? "Sending..." : "Send Reset Link"}</span>
             </button>
 
             <button
@@ -168,125 +168,119 @@ export function AdminLoginPage() {
           </form>
         ) : (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-[#DCE8DC] bg-[#f5f9f6] p-4 space-y-3">
-              <div className="flex items-start gap-2.5 text-xs text-[#334155]">
-                <ShieldCheck className="w-4 h-4 text-[#0f4c29] shrink-0 mt-0.5" />
-                <p className="leading-relaxed">
-                  Use your authorized <span className="font-semibold text-[#0f172a]">Google Administrator</span>{" "}
-                  account to access the MARUTHAM Admin Console.
-                </p>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label htmlFor="admin-email" className="block text-xs font-semibold text-[#0f172a] mb-1">
+                  Admin Email Address *
+                </label>
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@marutham.org"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#0f4c29]/20 focus:border-[#0f4c29]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="admin-password" className="block text-xs font-semibold text-[#0f172a]">
+                    Admin Password *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-xs font-medium text-[#0f4c29] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    id="admin-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter administrator password"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#0f4c29]/20 focus:border-[#0f4c29]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-[#5E7263] hover:text-[#0f172a]"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <button
-                type="button"
+                type="submit"
                 disabled={loading}
-                onClick={() => void handleGoogleAdminSignIn()}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white font-semibold text-sm min-h-[50px] flex items-center justify-center gap-2.5 transition-colors shadow-sm"
+                className="w-full py-3.5 rounded-xl bg-[#0f4c29] hover:bg-[#14532D] disabled:opacity-60 text-white font-semibold text-sm min-h-[48px] flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
-                <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                    />
-                  </svg>
-                </span>
-                <span>{loading ? t("auth.signingIn") : t("auth.googleSignIn")}</span>
+                <ShieldCheck className="w-4 h-4 text-[#86EFAC]" />
+                <span>{loading ? "Verifying..." : "Secure Admin Login"}</span>
               </button>
+            </form>
+
+            <div className="relative my-3">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#E2ECE2]" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-white px-3 text-[#5E7263]">Or continue with</span>
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                setShowEmailForm((prev) => !prev);
-                setError(null);
-              }}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-[#E2ECE2] text-xs font-semibold text-[#4B5E50] hover:text-[#0f4c29] hover:bg-[#f5f9f6] transition-colors"
+              disabled={loading}
+              onClick={() => void handleGoogleAdminSignIn()}
+              className="w-full py-3 px-4 rounded-xl border border-[#CBD8CB] hover:bg-[#f5f9f6] disabled:opacity-60 text-[#334155] font-semibold text-sm min-h-[46px] flex items-center justify-center gap-2.5 transition-colors"
             >
-              <span>Sign in with Email & Password (password-enabled admins)</span>
-              {showEmailForm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+              </span>
+              <span>Google Administrator Sign In</span>
             </button>
 
-            {showEmailForm && (
-              <form onSubmit={handleLogin} className="space-y-4 pt-1">
-                <div>
-                  <label htmlFor="admin-email" className="block text-xs font-semibold text-[#0f172a] mb-1">
-                    Admin Email Address
-                  </label>
-                  <input
-                    id="admin-email"
-                    type="email"
-                    required
-                    autoComplete="off"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@marutham.org"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="admin-password" className="block text-xs font-semibold text-[#0f172a]">
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForgotMode(true);
-                        setError(null);
-                        setNotice(null);
-                      }}
-                      className="text-xs font-medium text-[#0f4c29] hover:underline"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="admin-password"
-                      type={showPassword ? "text" : "password"}
-                      required
-                      autoComplete="off"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter administrator password"
-                      className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-[#CBD8CB] text-sm min-h-[44px]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-[#5E7263] hover:text-[#0f172a]"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 rounded-xl border border-[#0f4c29] text-[#0f4c29] hover:bg-[#EAF5EC] disabled:opacity-60 font-semibold text-sm min-h-[46px] transition-colors"
-                >
-                  {loading ? "Verifying..." : "Sign In with Email & Password"}
-                </button>
-              </form>
-            )}
-
-
+            <div className="pt-1">
+              <Link
+                to="/sign-in"
+                className="w-full py-2.5 rounded-xl border border-[#CBD8CB] hover:bg-[#f5f9f6] text-xs font-semibold text-[#0f4c29] flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Farmer Login</span>
+              </Link>
+            </div>
           </div>
         )}
 

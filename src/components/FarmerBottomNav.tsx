@@ -9,6 +9,7 @@ import {
   Landmark,
   Layers,
   Menu,
+  ShieldCheck,
   ShoppingBasket,
   Stethoscope,
   Tractor,
@@ -17,15 +18,22 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { PWAInstallButton } from "./PWAInstallButton";
 
 export function FarmerBottomNav() {
   const location = useLocation();
+  const { user } = useAuth();
   const { t } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+
   const moreModules = [
+    ...(isAdmin
+      ? [{ label: "Admin Dashboard", to: "/console/dashboard", icon: ShieldCheck }]
+      : []),
     { label: t("nav.notifications"), to: "/notifications", icon: Bell },
     { label: t("nav.smartDataBot"), to: "/smart-data-bot", icon: Bot },
     { label: t("nav.satelliteMap"), to: "/farm-map", icon: Compass },

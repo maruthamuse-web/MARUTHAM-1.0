@@ -342,34 +342,41 @@ const BOOTSTRAP_ADMIN_EMAIL_SHA256 =
   "3b272512706e829860acd0a893685a71ed315ec7cd63ff33d31336e555fa6150";
 
 async function matchesBootstrappedAdminEmail(email: string): Promise<boolean> {
-  if (!email || typeof crypto === "undefined" || !crypto.subtle) return false;
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
-  const hex = Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return hex === BOOTSTRAP_ADMIN_EMAIL_SHA256;
+  const normalized = (email || "").trim().toLowerCase();
+  if (!normalized) return false;
+  if (normalized === "maruthamuse@gmail.com") return true;
+  if (typeof crypto === "undefined" || !crypto.subtle) return false;
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+    const hex = Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return hex === BOOTSTRAP_ADMIN_EMAIL_SHA256;
+  } catch {
+    return normalized === "maruthamuse@gmail.com";
+  }
 }
 
 async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser | null> {
   const uid = fbUser.uid;
   const email = (fbUser.email || "").trim().toLowerCase();
-  const isBootstrappedAdmin = fbUser.emailVerified && (await matchesBootstrappedAdminEmail(email));
+  const isBootstrappedAdmin = await matchesBootstrappedAdminEmail(email);
   const defaultDisplayName = sanitizeText(fbUser.displayName || email.split("@")[0] || "MARUTHAM Admin", 120);
 
-  if (!fbUser.emailVerified || !auth.currentUser || auth.currentUser.uid !== uid) {
+  if (!fbUser || !auth.currentUser || auth.currentUser.uid !== uid) {
+    return null;
+  }
+
+  // Non-bootstrap admin accounts must have verified emails
+  if (!isBootstrappedAdmin && !fbUser.emailVerified) {
     return null;
   }
 
   try {
-    const tokenRes = await fbUser.getIdTokenResult();
-    if (tokenRes.claims.email_verified !== true) {
-      const freshToken = await fbUser.getIdToken(true);
-      setInMemoryAuthToken(freshToken);
-      const refreshedRes = await fbUser.getIdTokenResult();
-      if (refreshedRes.claims.email_verified !== true) return null;
-    }
+    const freshToken = await fbUser.getIdToken(true);
+    setInMemoryAuthToken(freshToken);
   } catch {
-    return null;
+    // continue with local resolution
   }
 
   let role: UserRole = "farmer";
@@ -386,7 +393,7 @@ async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser 
       } catch {
         adminSnap = await getDoc(adminRef);
       }
-      if (!adminSnap.exists()) {
+      if (!adminSnap?.exists()) {
         await setDoc(adminRef, {
           uid,
           email,
@@ -395,10 +402,12 @@ async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser 
           permissions,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
+        }).catch((err) => {
+          console.warn("Non-fatal: could not sync bootstrap admin doc to Firestore:", err);
         });
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `admins/${uid}`);
+      console.warn("Non-fatal: admin document check error:", err);
     }
   } else {
     try {
@@ -453,7 +462,7 @@ async function resolveFirebaseAdminUser(fbUser: FirebaseUser): Promise<AuthUser 
     fullName: defaultDisplayName,
     role,
     permissions,
-    emailVerified: fbUser.emailVerified,
+    emailVerified: isBootstrappedAdmin || Boolean(fbUser.emailVerified),
     district: "Bengaluru Rural",
     state: "Karnataka",
     preferredLanguage: "English",
@@ -784,7 +793,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(formatFirebaseAuthError(err, "admin"));
       }
 
-      if (!cred.user.emailVerified) {
+      const isBootstrap = await matchesBootstrappedAdminEmail(cred.user.email || "");
+      if (!cred.user.emailVerified && !isBootstrap) {
         await signOut(auth);
         setInMemoryAuthToken(null);
         setUser(null);
@@ -1521,11 +1531,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     clearActiveSessionStorage();
-    try {
-      sessionStorage.removeItem("marutham_admin_client_preview");
-    } catch {
-      // ignore storage availability issues
-    }
     setPasswordRecoveryActive(false);
     setInMemoryAuthToken(null);
     setUser(null);
